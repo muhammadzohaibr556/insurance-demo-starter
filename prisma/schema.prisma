@@ -1,0 +1,166 @@
+// SQLite for the demo. To move to Postgres, change the provider here, the
+// URL in .env, and the driver adapter in src/db.ts.
+//
+// SQLite has no native JSON type, so JSON columns are Strings holding JSON
+// and are parsed with zod on read. Dates the payer reports (DOB, coverage
+// dates) are "YYYY-MM-DD" strings, exactly as spoken or returned in a 271.
+// Money is in USD.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Lead {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  firstName     String
+  lastName      String
+  phone         String // E.164
+  reasonForCare String
+  serviceType   String   @default("mental_health_outpatient")
+  // Lead state machine status, see orchestrator.ts (NEW, INTAKE_CALLING, ...)
+  status        String   @default("NEW")
+  notes         String?
+
+  insuranceInfo      InsuranceInfo?
+  eligibilityResults EligibilityResult[]
+  calls              Call[]
+  events             LeadEvent[]
+
+  @@index([status])
+}
+
+// Insurance details collected by Agent 1 (one per lead, overwritten on re-intake).
+model InsuranceInfo {
+  id                       String   @id @default(cuid())
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  leadId                   String   @unique
+  lead                     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  payerName                String?
+  memberId                 String?
+  groupNumber              String?
+  dob                      String?
+  subscriberName           String?
+  subscriberDob            String?
+  relationshipToSubscriber String?
+  hasSecondaryInsurance    Boolean?
+  consentGiven             Boolean  @default(false)
+  sourceCallId             String?
+}
+
+// Normalized eligibility/benefits result from any adapter (mock, stedi) or
+// merged from an Agent 2 call. A lead can have several (one per check).
+model EligibilityResult {
+  id                String   @id @default(cuid())
+  createdAt         DateTime @default(now())
+  leadId            String
+  lead              Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  adapter           String // mock | stedi
+  coverageStatus    String // active | inactive | not_found | unknown
+  planType          String?
+  effectiveDate     String?
+  termDate          String?
+  inNetwork         Boolean?
+  deductibleTotal   Float?
+  deductibleMet     Float?
+  oopMaxTotal       Float?
+  oopMaxMet         Float?
+  copay             Float?
+  coinsurancePct    Float?
+  priorAuthRequired Boolean?
+  referralRequired  Boolean?
+  visitLimit        Int?
+  visitsUsed        Int?
+  missingFields     String   @default("[]") // JSON string[]
+  rawResponse       String   @default("{}") // JSON
+
+  @@index([leadId])
+}
+
+// One Retell phone call. id is the Retell call_id.
+model Call {
+  id            String    @id
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  leadId        String
+  lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agent         String // agent1 | agent2
+  toNumber      String
+  status        String // registered | ongoing | ended | error ...
+  startedAt     DateTime?
+  endedAt       DateTime?
+  transcript    String?
+  recordingUrl  String?
+  analysis      String? // JSON (Retell call_analysis)
+  outcome       String?
+  repName       String?
+  callReference String?
+
+  @@index([leadId])
+}
+
+// Timeline of state transitions and notable events per lead (every
+// orchestrator transition is logged here).
+model LeadEvent {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type       String // e.g. transition, webhook, error
+  fromStatus String?
+  toStatus   String?
+  message    String?
+  data       String? // JSON
+
+  @@index([leadId, createdAt])
+}
+
+// The mock insurer's member database. Backs /mock-eligibility and the mock
+// insurer agent's lookup_member tool.
+model MockMember {
+  memberId          String   @id
+  payerName         String
+  firstName         String
+  lastName          String
+  dob               String
+  groupNumber       String?
+  coverageStatus    String // active | inactive
+  planType          String?
+  effectiveDate     String?
+  termDate          String?
+  inNetwork         Boolean?
+  deductibleTotal   Float?
+  deductibleMet     Float?
+  oopMaxTotal       Float?
+  oopMaxMet         Float?
+  copay             Float?
+  coinsurancePct    Float?
+  priorAuthRequired Boolean?
+  referralRequired  Boolean?
+  visitLimit        Int?
+  visitsUsed        Int?
+  carveOutName      String?
+  carveOutPhone     String?
+  // Benefit fields the mock 271 returns as null (the rep still knows them
+  // by phone). JSON string[] of field names, e.g. ["copay","visitLimit"].
+  phoneOnlyFields   String   @default("[]")
+  scenario          String
+}
+
+// Reference numbers handed out by the mock insurer rep (lookup_member).
+model MockCallReference {
+  reference String   @id // REF-########
+  createdAt DateTime @default(now())
+  memberId  String
+  callId    String?
+}

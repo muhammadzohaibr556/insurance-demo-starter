@@ -1,0 +1,157 @@
+// Fake members for the mock insurer ("Demo Health Insurance"). No real data.
+//
+// The NOT_FOUND scenario has no row: any member ID that is not below (for
+// example NOT_FOUND_MEMBER_ID) makes the mock 271 report "member not found".
+
+import type { MockMemberCreateInput } from "../src/generated/prisma/models.js";
+
+export const MOCK_PAYER_NAME = "Demo Health Insurance";
+export const NOT_FOUND_MEMBER_ID = "DHI999999999";
+
+// Mental health benefit fields the payer only gives out by phone in the
+// "missing benefits" and "carve-out" scenarios.
+const MENTAL_HEALTH_PHONE_ONLY = [
+  "copay",
+  "coinsurancePct",
+  "priorAuthRequired",
+  "visitLimit",
+  "visitsUsed",
+];
+
+type SeedMember = Omit<MockMemberCreateInput, "phoneOnlyFields"> & {
+  phoneOnlyFields: string[];
+};
+
+export const MOCK_MEMBERS: SeedMember[] = [
+  {
+    scenario: "fully_covered",
+    memberId: "DHI100000001",
+    payerName: MOCK_PAYER_NAME,
+    firstName: "Jordan",
+    lastName: "Rivera",
+    dob: "1990-04-12",
+    groupNumber: "GRP-1001",
+    coverageStatus: "active",
+    planType: "PPO",
+    effectiveDate: "2026-01-01",
+    termDate: null,
+    inNetwork: true,
+    deductibleTotal: 1500,
+    deductibleMet: 400,
+    oopMaxTotal: 6000,
+    oopMaxMet: 900,
+    copay: 30,
+    coinsurancePct: 20,
+    priorAuthRequired: false,
+    referralRequired: false,
+    visitLimit: 30,
+    visitsUsed: 4,
+    phoneOnlyFields: [],
+  },
+  {
+    scenario: "missing_mental_health_benefits",
+    memberId: "DHI100000002",
+    payerName: MOCK_PAYER_NAME,
+    firstName: "Taylor",
+    lastName: "Nguyen",
+    dob: "1985-09-23",
+    groupNumber: "GRP-1002",
+    coverageStatus: "active",
+    planType: "HMO",
+    effectiveDate: "2025-07-01",
+    termDate: null,
+    inNetwork: true,
+    deductibleTotal: 1000,
+    deductibleMet: 1000,
+    oopMaxTotal: 4500,
+    oopMaxMet: 1250,
+    copay: 25,
+    coinsurancePct: null,
+    priorAuthRequired: true,
+    referralRequired: true,
+    visitLimit: 20,
+    visitsUsed: 2,
+    phoneOnlyFields: MENTAL_HEALTH_PHONE_ONLY,
+  },
+  {
+    scenario: "inactive",
+    memberId: "DHI100000003",
+    payerName: MOCK_PAYER_NAME,
+    firstName: "Morgan",
+    lastName: "Patel",
+    dob: "1978-02-05",
+    groupNumber: "GRP-1003",
+    coverageStatus: "inactive",
+    planType: "EPO",
+    effectiveDate: "2024-01-01",
+    termDate: "2026-06-30",
+    inNetwork: null,
+    deductibleTotal: null,
+    deductibleMet: null,
+    oopMaxTotal: null,
+    oopMaxMet: null,
+    copay: null,
+    coinsurancePct: null,
+    priorAuthRequired: null,
+    referralRequired: null,
+    visitLimit: null,
+    visitsUsed: null,
+    phoneOnlyFields: [],
+  },
+  {
+    scenario: "carve_out",
+    memberId: "DHI100000004",
+    payerName: MOCK_PAYER_NAME,
+    firstName: "Casey",
+    lastName: "Johnson",
+    dob: "1995-11-30",
+    groupNumber: "GRP-1004",
+    coverageStatus: "active",
+    planType: "PPO",
+    effectiveDate: "2026-01-01",
+    termDate: null,
+    inNetwork: true,
+    deductibleTotal: 2000,
+    deductibleMet: 150,
+    oopMaxTotal: 7000,
+    oopMaxMet: 150,
+    // Behavioral health is managed by the carve-out company, so the payer
+    // itself has no mental health benefits on file.
+    copay: null,
+    coinsurancePct: null,
+    priorAuthRequired: null,
+    referralRequired: null,
+    visitLimit: null,
+    visitsUsed: null,
+    carveOutName: "Demo Behavioral Health Partners",
+    carveOutPhone: "+15555550142",
+    phoneOnlyFields: MENTAL_HEALTH_PHONE_ONLY,
+  },
+  {
+    // Dependent on a parent's plan: exercises Agent 1's subscriber questions.
+    // Ends VERIFIED without Agent 2, like fully_covered.
+    scenario: "dependent_covered",
+    memberId: "DHI100000005",
+    payerName: MOCK_PAYER_NAME,
+    firstName: "Riley",
+    lastName: "Chen",
+    dob: "2009-06-18",
+    groupNumber: "GRP-1005",
+    coverageStatus: "active",
+    planType: "PPO",
+    effectiveDate: "2026-01-01",
+    termDate: null,
+    inNetwork: true,
+    deductibleTotal: 3000,
+    deductibleMet: 3000,
+    oopMaxTotal: 8000,
+    oopMaxMet: 3400,
+    copay: 40,
+    coinsurancePct: 10,
+    priorAuthRequired: false,
+    referralRequired: false,
+    visitLimit: null,
+    visitsUsed: null,
+    phoneOnlyFields: [],
+  },
+];
