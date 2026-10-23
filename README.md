@@ -1,6 +1,8 @@
 # AI Insurance Verification Demo
 
-A demo of US patient intake and insurance verification for a clinic. A Retell AI voice agent calls a (fake) patient to collect insurance details, the backend runs an eligibility check against a mock 270/271 API (or the Stedi sandbox), and if benefits are incomplete a second agent calls a mock insurer to ask only the missing questions.
+A demo of US patient intake and insurance verification for a clinic. A Retell AI voice agent talks to a (fake) patient to collect insurance details, the backend runs an eligibility check against a mock 270/271 API (or the Stedi sandbox), and if benefits are incomplete a second agent talks to the insurer to ask only the missing questions.
+
+Calls are **Retell web calls** by default: you start each call from the dashboard and talk to the agent through your browser microphone, playing the patient (Agent 1) or the insurance rep (Agent 2). No phone numbers are needed. Real phone calls are an optional add-on (`CALL_MODE=phone`, see [Optional: real phone calls](#optional-real-phone-calls)).
 
 No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the full brief and build phases.
 
@@ -10,7 +12,7 @@ No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PL
 |---|---|---|
 | 0 | Scaffold: TypeScript, Express, Prisma/SQLite, config, schema, seed | Done |
 | 1 | Mock eligibility API + adapters | Next |
-| 2 | Agent 1 end to end | |
+| 2 | Agent 1 end to end (web calls) | `CallLauncher` done |
 | 3 | Eligibility step in the flow | |
 | 4 | Mock insurer + Agent 2 | |
 | 5 | Dashboard polish + demo script | |
@@ -45,7 +47,12 @@ npm run dev            # http://localhost:3000/health
 
 ## Environment
 
-All variables are in [.env.example](.env.example) and validated with zod at startup ([src/config.ts](src/config.ts)). Retell keys, numbers and `PUBLIC_BASE_URL` may be empty until you need live calls. `STEDI_TEST_API_KEY` is required only when `ELIGIBILITY_ADAPTER=stedi`. Phone numbers must be E.164 (`+15555550100`).
+All variables are in [.env.example](.env.example) and validated with zod at startup ([src/config.ts](src/config.ts)).
+
+- `CALL_MODE`: `web` (default) or `phone`. `phone` is refused at startup unless `RETELL_FROM_NUMBER` is set.
+- `RETELL_API_KEY` and `PUBLIC_BASE_URL` may be empty until you make live calls. `RETELL_FROM_NUMBER` and `MOCK_INSURER_NUMBER` are only for phone mode.
+- `STEDI_TEST_API_KEY` is required only when `ELIGIBILITY_ADAPTER=stedi`.
+- Phone numbers must be E.164 (`+15555550100`).
 
 ## Mock insurer members
 
@@ -66,24 +73,32 @@ Fields listed in a member's `phoneOnlyFields` come back as `null` from the mock 
 
 The three agents already exist in the Retell workspace "RipeSeed" (IDs are the defaults in `.env.example`); their prompts are in [prompts/](prompts/). Still to do:
 
-1. Complete Retell identity verification, then buy 2 US numbers:
-   - one for outbound calls (`RETELL_FROM_NUMBER`), used by Agent 1 and Agent 2;
-   - one bound to the Mock Insurer agent as its inbound agent (`MOCK_INSURER_NUMBER`).
-2. Copy the Retell API key into `.env` as `RETELL_API_KEY`.
-3. Start a tunnel to the local server (below) and set `PUBLIC_BASE_URL`.
-4. In the Mock Insurer agent, replace the placeholder URL of the `lookup_member` function with `{PUBLIC_BASE_URL}/tools/lookup_member`.
-5. Set the webhook URL to `{PUBLIC_BASE_URL}/webhooks/retell` (account level, or on each agent).
-6. Publish each agent after testing.
-
-Do not buy numbers or spend credits from code.
+1. Copy the Retell API key into `.env` as `RETELL_API_KEY`. No phone numbers are needed for web calls.
+2. Start a tunnel to the local server (below) and set `PUBLIC_BASE_URL`.
+3. In the Mock Insurer agent, replace the placeholder URL of the `lookup_member` function with `{PUBLIC_BASE_URL}/tools/lookup_member`.
+4. Set the webhook URL to `{PUBLIC_BASE_URL}/webhooks/retell` (account level, or on each agent).
+5. Publish each agent after testing.
 
 ## Tunnel for webhooks (ngrok)
+
+Web calls still need a public URL: Retell sends the same webhooks (`call_started`, `call_ended`, `call_analyzed`) for web calls as for phone calls, and calls `lookup_member` from its servers.
 
 ```bash
 ngrok http 3000
 ```
 
 Copy the `https://….ngrok-free.app` URL into `PUBLIC_BASE_URL` and the Retell settings above. The URL changes each time a free ngrok tunnel restarts.
+
+Open the dashboard itself at `http://localhost:3000`, not the ngrok URL: browsers only allow the microphone on `localhost` or HTTPS, and the ngrok URL is public.
+
+## Optional: real phone calls
+
+Not needed for the demo. Do not buy numbers or spend credits from code.
+
+1. Complete Retell identity verification and buy one US number in Retell. Bind Agent 1 and Agent 2 as its outbound agents (or rely on `override_agent_id` per call).
+2. Put a Vyke US virtual number on your phone and use it as the lead's phone number.
+3. Set `RETELL_FROM_NUMBER` and `CALL_MODE=phone`, then restart. Calls are then placed by phone instead of from the browser.
+4. Optional: buy a second number, bind the Mock Insurer agent as its inbound agent, and set `MOCK_INSURER_NUMBER` so Agent 2 calls the Mock Insurer agent instead of you.
 
 ## Project layout
 
@@ -93,6 +108,8 @@ src/
   app.ts           # Express app (routes are mounted here)
   config.ts        # env loading + zod validation
   db.ts            # Prisma client (SQLite via better-sqlite3 adapter)
+  retellClient.ts  # Retell SDK client (created on first use)
+  calls/           # CallLauncher: WebCallLauncher (default), PhoneCallLauncher (CALL_MODE=phone)
   generated/       # Prisma client output (git-ignored, from `prisma generate`)
 prisma/
   schema.prisma    # Lead, InsuranceInfo, EligibilityResult, Call, LeadEvent, MockMember, MockCallReference

@@ -95,7 +95,8 @@ model Call {
   leadId        String
   lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
   agent         String // agent1 | agent2
-  toNumber      String
+  callType      String    @default("web") // web | phone
+  toNumber      String? // null for web calls
   status        String // registered | ongoing | ended | error ...
   startedAt     DateTime?
   endedAt       DateTime?

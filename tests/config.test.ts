@@ -27,6 +27,18 @@ describe("loadConfig", () => {
     );
   });
 
+  it("defaults to web calls and needs no phone numbers", () => {
+    const config = loadConfig({});
+    expect(config.CALL_MODE).toBe("web");
+    expect(config.RETELL_FROM_NUMBER).toBeUndefined();
+    expect(config.MOCK_INSURER_NUMBER).toBeUndefined();
+  });
+
+  it("requires a Retell number when CALL_MODE=phone", () => {
+    expect(() => loadConfig({ CALL_MODE: "phone" })).toThrow(/RETELL_FROM_NUMBER/);
+    expect(loadConfig({ CALL_MODE: "phone", RETELL_FROM_NUMBER: "+15555550199" }).CALL_MODE).toBe("phone");
+  });
+
   it("rejects an unknown eligibility adapter", () => {
     expect(() => loadConfig({ ELIGIBILITY_ADAPTER: "availity" })).toThrow(/ELIGIBILITY_ADAPTER/);
   });

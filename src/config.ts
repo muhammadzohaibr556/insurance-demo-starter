@@ -11,9 +11,12 @@ const e164 = z.string().regex(/^\+[1-9]\d{6,14}$/, "must be an E.164 phone numbe
 
 const envSchema = z
   .object({
-    // Retell. Optional at startup so the server runs before keys and numbers
-    // exist; the code that places calls checks for them.
+    // Retell. The key is optional at startup so the server runs before it
+    // exists; the code that places calls checks for it.
     RETELL_API_KEY: optional(z.string()),
+    // web: Retell web calls joined from the dashboard (default, no numbers).
+    // phone: real outbound calls from RETELL_FROM_NUMBER (optional add-on).
+    CALL_MODE: z.enum(["web", "phone"]).default("web"),
     RETELL_FROM_NUMBER: optional(e164),
     AGENT1_ID: z.string().default("agent_28767841ab708b5c772e07a464"),
     AGENT2_ID: z.string().default("agent_653dbea7d88703ed105463fbb9"),
@@ -33,6 +36,13 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(3000),
   })
   .superRefine((env, ctx) => {
+    if (env.CALL_MODE === "phone" && !env.RETELL_FROM_NUMBER) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["RETELL_FROM_NUMBER"],
+        message: "is required when CALL_MODE=phone",
+      });
+    }
     if (env.ELIGIBILITY_ADAPTER === "stedi" && !env.STEDI_TEST_API_KEY) {
       ctx.addIssue({
         code: "custom",
