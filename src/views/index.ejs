@@ -1,0 +1,44 @@
+<%- include("partials/head", { title: "Leads" }) %>
+
+<section class="card">
+  <h1>Leads</h1>
+  <% if (leads.length === 0) { %>
+    <p class="muted">No leads yet. Create one below.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Patient</th><th>Reason for care</th><th>Status</th><th>Last outcome</th><th>Updated</th></tr>
+        </thead>
+        <tbody>
+          <% leads.forEach((lead) => { %>
+            <tr>
+              <td><a href="/dashboard/leads/<%= lead.id %>"><%= lead.firstName %> <%= lead.lastName %></a></td>
+              <td><%= lead.reasonForCare %></td>
+              <td><%- include("partials/status", { status: lead.status }) %></td>
+              <td><%= lead.calls[0]?.outcome?.replace(/_/g, " ") ?? "—" %></td>
+              <td class="muted"><%= lead.updatedAt.toLocaleString() %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>New lead</h2>
+  <p class="muted">Fake patients only.<% if (callMode === "web") { %> The phone number is optional in web mode.<% } %></p>
+  <form method="post" action="/leads" class="form-grid">
+    <label>First name <input name="firstName" required autocomplete="off"></label>
+    <label>Last name <input name="lastName" required autocomplete="off"></label>
+    <label>Phone (E.164)
+      <input name="phone" placeholder="+15555550100" pattern="\+[1-9][0-9]{6,14}" <%= callMode === "phone" ? "required" : "" %> autocomplete="off">
+    </label>
+    <label>Reason for care <input name="reasonForCare" required placeholder="Anxiety, outpatient therapy" autocomplete="off"></label>
+    <input type="hidden" name="serviceType" value="mental_health_outpatient">
+    <div class="form-actions"><button type="submit">Create lead</button></div>
+  </form>
+</section>
+
+<%- include("partials/foot") %>

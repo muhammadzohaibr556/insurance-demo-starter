@@ -7,11 +7,11 @@
 // Money is in USD.
 
 generator client {
-  provider               = "prisma-client"
-  output                 = "../src/generated/prisma"
-  runtime                = "nodejs"
-  moduleFormat           = "esm"
-  importFileExtension    = "js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
@@ -24,7 +24,7 @@ model Lead {
   updatedAt     DateTime @updatedAt
   firstName     String
   lastName      String
-  phone         String // E.164
+  phone         String? // E.164; only dialed when CALL_MODE=phone
   reasonForCare String
   serviceType   String   @default("mental_health_outpatient")
   // Lead state machine status, see orchestrator.ts (NEW, INTAKE_CALLING, ...)
@@ -89,23 +89,24 @@ model EligibilityResult {
 
 // One Retell phone call. id is the Retell call_id.
 model Call {
-  id            String    @id
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  leadId        String
-  lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  agent         String // agent1 | agent2
-  callType      String    @default("web") // web | phone
-  toNumber      String? // null for web calls
-  status        String // registered | ongoing | ended | error ...
-  startedAt     DateTime?
-  endedAt       DateTime?
-  transcript    String?
-  recordingUrl  String?
-  analysis      String? // JSON (Retell call_analysis)
-  outcome       String?
-  repName       String?
-  callReference String?
+  id                  String    @id
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  leadId              String
+  lead                Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agent               String // agent1 | agent2
+  callType            String    @default("web") // web | phone
+  toNumber            String? // null for web calls
+  status              String // registered | ongoing | ended | error ...
+  disconnectionReason String?
+  startedAt           DateTime?
+  endedAt             DateTime?
+  transcript          String?
+  recordingUrl        String?
+  analysis            String? // JSON (Retell call_analysis)
+  outcome             String?
+  repName             String?
+  callReference       String?
 
   @@index([leadId])
 }

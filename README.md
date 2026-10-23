@@ -12,8 +12,8 @@ No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PL
 |---|---|---|
 | 0 | Scaffold: TypeScript, Express, Prisma/SQLite, config, schema, seed | Done |
 | 1 | Mock eligibility API + adapters | Done (live Stedi check waits for a test key) |
-| 2 | Agent 1 end to end (web calls) | Next (`CallLauncher` done) |
-| 3 | Eligibility step in the flow | |
+| 2 | Agent 1 end to end (web calls) | Built; live call test pending (needs ngrok) |
+| 3 | Eligibility step in the flow | Next |
 | 4 | Mock insurer + Agent 2 | |
 | 5 | Dashboard polish + demo script | |
 
@@ -53,6 +53,7 @@ All variables are in [.env.example](.env.example) and validated with zod at star
 - `CALL_MODE`: `web` (default) or `phone`. `phone` is refused at startup unless `RETELL_FROM_NUMBER` is set.
 - `RETELL_API_KEY` and `PUBLIC_BASE_URL` may be empty until you make live calls. `RETELL_FROM_NUMBER` and `MOCK_INSURER_NUMBER` are only for phone mode.
 - `STEDI_TEST_API_KEY` is required only when `ELIGIBILITY_ADAPTER=stedi`.
+- `DASHBOARD_USER` / `DASHBOARD_PASSWORD`: optional basic auth for the dashboard and lead API (set both). Set them whenever ngrok is running, since ngrok makes the whole app public and starting calls spends Retell credits. The Retell webhook and `/health` stay open.
 - Phone numbers must be E.164 (`+15555550100`).
 
 ## Mock insurer members
@@ -88,6 +89,39 @@ Both adapters (`ELIGIBILITY_ADAPTER=mock` or `stedi`) map that shape through one
 ### Stedi sandbox
 
 Create a **test** API key in the Stedi portal (free; sandbox accounts can only create test keys), put it in `STEDI_TEST_API_KEY`, then run `npm run stedi:check`. A test key only accepts Stedi's predefined mock requests, so the Stedi adapter only works with those exact patients (for example the Aetna mock member `AETNA12345`, Jane Doe, 2004-04-04).
+
+## Run an Agent 1 web call (Phase 2)
+
+1. In `.env`: `RETELL_API_KEY` (use the key with the **webhook** badge in Retell's API Keys page; only that key can verify webhook signatures).
+2. Start the server and a tunnel, in two terminals:
+
+   ```bash
+   npm run dev
+   ```
+
+   ```bash
+   ngrok http 3000
+   ```
+
+3. Put the ngrok URL in `PUBLIC_BASE_URL` (and `DASHBOARD_USER`/`DASHBOARD_PASSWORD`), restart `npm run dev`, and set Retell's webhook URL to `{PUBLIC_BASE_URL}/webhooks/retell`.
+4. Open **http://localhost:3000** (not the ngrok URL; browsers only allow the microphone on localhost or HTTPS), create a lead, open it and click **Start call**. Allow the microphone.
+5. Play the patient: say hello first, agree to share your insurance details, and give a seeded member ID and DOB, e.g. `DHI100000001` and April 12, 1990.
+6. Hang up. Retell sends `call_ended` and then `call_analyzed`; the page refreshes when the lead moves to **INTAKE_DONE** (or **INTAKE_FAILED**, with the reason in the timeline). Analysis usually takes a few seconds to a minute.
+
+If the browser cannot join a call it created (microphone blocked, tab closed), the page marks the call as not joined and the lead goes back to INTAKE_FAILED, so you can start again. A lead left waiting on a call that never started has a **Mark as not joined** button.
+
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/leads` | Create a lead (JSON, or the dashboard form) |
+| GET | `/leads`, `/leads/{id}` | List leads / lead detail with insurance info, calls and timeline |
+| POST | `/leads/{id}/web-call` | Web mode: create the Agent 1 web call; returns Retell's Create Web Call response (used by the browser SDK) |
+| POST | `/leads/{id}/calls/{callId}/abandon` | Web mode: the browser could not join this call |
+| POST | `/leads/{id}/start`, `/leads/{id}/retry` | Phone mode: place / retry the Agent 1 phone call |
+| POST | `/webhooks/retell` | Retell webhooks (signature checked) |
+| POST | `/mock-eligibility` | Mock insurer 270/271 |
+| GET | `/`, `/dashboard/leads/{id}` | Dashboard |
 
 ## Retell setup (manual, by the developer)
 
@@ -129,6 +163,12 @@ src/
   config.ts        # env loading + zod validation
   db.ts            # Prisma client (SQLite via better-sqlite3 adapter)
   retellClient.ts  # Retell SDK client (created on first use)
+  orchestrator.ts  # lead state machine; every transition is logged as a LeadEvent
+  intake.ts        # Agent 1: start the call, read its post-call analysis, phone-mode retries
+  jobs.ts          # in-process delayed jobs (phone-mode retries)
+  auth.ts          # optional basic auth
+  routes/          # leads, webhooks, dashboard
+  views/           # EJS dashboard pages
   calls/           # CallLauncher: WebCallLauncher (default), PhoneCallLauncher (CALL_MODE=phone)
   eligibility/     # EligibilityAdapter (mock, stedi), 271 normalizer, completeness rule
   mockInsurer/     # POST /mock-eligibility and its 271 builder
@@ -138,6 +178,7 @@ prisma/
   mockMembers.ts   # seed data for the mock insurer
   seed.ts
 prisma.config.ts   # Prisma 7 config (datasource URL, seed command)
+public/            # webCall.js (browser call widget, Retell browser SDK), styles.css
 prompts/           # Retell agent prompts
 scripts/           # stedi-mock-check.ts
 tests/

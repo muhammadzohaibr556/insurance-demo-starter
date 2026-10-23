@@ -32,6 +32,11 @@ const envSchema = z
     CLINIC_TIN: z.string().default("00-0000000"),
     CLINIC_CALLBACK: optional(e164),
 
+    // Optional basic auth for the dashboard and lead routes (set both). Use it
+    // whenever the app is reachable through ngrok.
+    DASHBOARD_USER: optional(z.string()),
+    DASHBOARD_PASSWORD: optional(z.string()),
+
     DATABASE_URL: z.string().default("file:./demo.db"),
     PORT: z.coerce.number().int().positive().default(3000),
   })
@@ -41,6 +46,13 @@ const envSchema = z
         code: "custom",
         path: ["RETELL_FROM_NUMBER"],
         message: "is required when CALL_MODE=phone",
+      });
+    }
+    if (Boolean(env.DASHBOARD_USER) !== Boolean(env.DASHBOARD_PASSWORD)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["DASHBOARD_PASSWORD"],
+        message: "DASHBOARD_USER and DASHBOARD_PASSWORD must be set together",
       });
     }
     if (env.ELIGIBILITY_ADAPTER === "stedi" && !env.STEDI_TEST_API_KEY) {

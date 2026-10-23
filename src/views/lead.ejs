@@ -1,0 +1,108 @@
+<%- include("partials/head", { title: lead.firstName + " " + lead.lastName }) %>
+
+<p><a href="/">← All leads</a></p>
+
+<section class="card lead-header">
+  <div>
+    <h1><%= lead.firstName %> <%= lead.lastName %></h1>
+    <p class="muted"><%= lead.reasonForCare %> · <%= lead.serviceType.replace(/_/g, " ") %><% if (lead.phone) { %> · <%= lead.phone %><% } %></p>
+  </div>
+  <%- include("partials/status", { status: lead.status }) %>
+</section>
+
+<% if (needsIntakeCall && callMode === "web") { %>
+  <section class="card call-widget"
+           data-web-call
+           data-create-url="/leads/<%= lead.id %>/web-call"
+           data-lead-url="/leads/<%= lead.id %>"
+           data-agent-id="<%= agent1Id %>">
+    <h2>Agent 1: patient intake</h2>
+    <p class="muted">
+      You play the patient, <%= lead.firstName %>. Speak first ("Hello?"), agree to share insurance details, and give a seeded
+      member ID and its date of birth, e.g. <code>DHI100000001</code> (1990-04-12) for the fully covered scenario.
+    </p>
+    <div class="call-controls">
+      <button type="button" data-start>Start call</button>
+      <button type="button" data-hangup class="secondary" disabled>Hang up</button>
+      <span class="call-state" data-call-state>Ready</span>
+    </div>
+    <p class="error" data-call-error hidden></p>
+    <p class="muted" data-call-note hidden></p>
+  </section>
+<% } else if (needsIntakeCall && callMode === "phone") { %>
+  <section class="card">
+    <h2>Agent 1: patient intake</h2>
+    <p class="muted">Phone mode: start the call with <code>POST /leads/<%= lead.id %>/start</code>. Agent 1 will dial <%= lead.phone %>.</p>
+  </section>
+<% } else if (callInProgress) { %>
+  <section class="card" data-poll-status data-lead-url="/leads/<%= lead.id %>" data-status="<%= lead.status %>">
+    <h2>Call in progress</h2>
+    <p class="muted" data-poll-note>Waiting for the call to end and for Retell's call analysis webhook. This page refreshes when the status changes.</p>
+    <% const latestCall = lead.calls[0]; %>
+    <% if (latestCall && latestCall.callType === "web" && latestCall.status === "registered") { %>
+      <p class="muted">Retell has not reported this call as started. If nobody joined it (for example the page was closed), mark it as not joined to start again.</p>
+      <button type="button" class="secondary" data-abandon data-call-id="<%= latestCall.id %>">Mark as not joined</button>
+    <% } %>
+  </section>
+<% } %>
+
+<section class="card">
+  <h2>Insurance details (from Agent 1)</h2>
+  <% const info = lead.insuranceInfo; %>
+  <% if (!info) { %>
+    <p class="muted">Nothing collected yet.</p>
+  <% } else { %>
+    <dl class="details">
+      <dt>Insurer</dt><dd><%= info.payerName ?? "—" %></dd>
+      <dt>Member ID</dt><dd><code><%= info.memberId ?? "—" %></code></dd>
+      <dt>Group number</dt><dd><%= info.groupNumber ?? "—" %></dd>
+      <dt>Date of birth</dt><dd><%= info.dob ?? "—" %></dd>
+      <dt>Policyholder</dt><dd><%= info.subscriberName ?? "—" %><% if (info.relationshipToSubscriber) { %> (<%= info.relationshipToSubscriber %>)<% } %></dd>
+      <dt>Policyholder DOB</dt><dd><%= info.subscriberDob ?? "—" %></dd>
+      <dt>Other insurance</dt><dd><%= info.hasSecondaryInsurance === null ? "—" : info.hasSecondaryInsurance ? "Yes" : "No" %></dd>
+      <dt>Consent</dt><dd><%= info.consentGiven ? "Given" : "Not given" %></dd>
+    </dl>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Calls</h2>
+  <% if (lead.calls.length === 0) { %>
+    <p class="muted">No calls yet.</p>
+  <% } %>
+  <% lead.calls.forEach((call) => { %>
+    <article class="call">
+      <header>
+        <strong><%= call.agent === "agent1" ? "Agent 1 (intake)" : call.agent === "agent2" ? "Agent 2 (verification)" : call.agent %></strong>
+        <span class="muted"><%= call.callType %> call · <%= call.status %><% if (call.disconnectionReason) { %> · <%= call.disconnectionReason.replace(/_/g, " ") %><% } %><% if (call.outcome) { %> · outcome: <%= call.outcome.replace(/_/g, " ") %><% } %></span>
+        <span class="muted"><%= call.createdAt.toLocaleString() %></span>
+      </header>
+      <% if (call.recordingUrl) { %><p><a href="<%= call.recordingUrl %>" target="_blank" rel="noopener">Recording</a></p><% } %>
+      <% if (call.transcript) { %>
+        <details><summary>Transcript</summary><pre class="transcript"><%= call.transcript %></pre></details>
+      <% } %>
+      <p class="muted small">Call ID <code><%= call.id %></code></p>
+    </article>
+  <% }) %>
+</section>
+
+<section class="card">
+  <h2>Timeline</h2>
+  <ol class="timeline">
+    <li><span class="muted small"><%= lead.createdAt.toLocaleTimeString() %></span> Lead created</li>
+    <% lead.events.forEach((event) => { %>
+      <li>
+        <span class="muted small"><%= event.createdAt.toLocaleTimeString() %></span>
+        <% if (event.type === "transition") { %>
+          <strong><%= event.fromStatus %> → <%= event.toStatus %></strong>
+          <span class="muted"><%= event.message %><% const d = event.data ? JSON.parse(event.data) : {}; if (d.reason) { %>: <%= d.reason %><% } %></span>
+        <% } else { %>
+          <span><%= event.message ?? event.type %></span>
+        <% } %>
+      </li>
+    <% }) %>
+  </ol>
+</section>
+
+<script type="module" src="/public/webCall.js"></script>
+<%- include("partials/foot") %>

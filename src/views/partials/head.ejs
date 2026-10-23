@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> · <%= clinicName %></title>
+  <link rel="stylesheet" href="/public/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand"><%= clinicName %> <span>Insurance verification demo</span></a>
+    <span class="mode">Calls: <strong><%= callMode === "web" ? "web (browser mic)" : "phone" %></strong></span>
+  </header>
+  <main>

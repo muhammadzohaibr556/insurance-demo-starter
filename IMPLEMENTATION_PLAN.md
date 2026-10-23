@@ -42,7 +42,7 @@ The developer buys numbers and creates API keys manually. Do not purchase number
 - `retell-client-js-sdk` (v3) in the browser to join web calls. Loaded as an ES module from a pinned CDN URL (jsDelivr `+esm`) so the dashboard needs no frontend build. Use `RetellClient.createWebCall()` with a custom `fetch` that sends the create request to our backend, which creates the call with the real API key, dynamic variables and metadata (the README pattern for keeping the key on the server). Do not use the deprecated `RetellWebClient.startCall({ accessToken })` (removed in SDK 4.0), and do not use the SDK's `baseURL` option for this (it also redirects the audio transport)
 - Native `fetch` for the Stedi adapter
 - `zod` for validating request bodies, webhook payloads and adapter responses
-- Dashboard: server-rendered HTML (EJS + HTMX), no separate frontend build
+- Dashboard: server-rendered HTML (EJS) with a small vanilla JS module for the call widget and status polling, no separate frontend build (HTMX turned out unnecessary so far)
 - Background work: a simple in-process job runner with `setTimeout`-based retries (no queue service for the demo)
 - Config via `.env` (`dotenv`), validated with zod at startup
 - Tests: Vitest + Supertest
@@ -214,7 +214,8 @@ When a lead is in a state that needs a call (NEW / INTAKE_FAILED for Agent 1, VE
 - "Start call" (the click is what allows the microphone prompt). The page runs `RetellClient.createWebCall({ agent_id, hooks })` from `retell-client-js-sdk`, with a custom `fetch` that turns the SDK's create request into `POST /leads/{id}/web-call` on our backend. The backend ignores the browser's body, picks the agent and dynamic variables from the lead's state, calls `WebCallLauncher`, stores the Call row, advances the lead, and returns Retell's Create Web Call response unchanged so the SDK can connect.
 - Status shown from the SDK's `status` events: connecting, live, ended (plus errors such as a denied microphone).
 - "Hang up" calls `call.end()`.
-- After the call ends, Retell sends `call_ended` and then `call_analyzed`; the page polls the lead (HTMX) until the status changes.
+- After the call ends, Retell sends `call_ended` and then `call_analyzed`; the page polls `GET /leads/{id}` until the status changes, then reloads.
+- If the browser cannot join a call it created (microphone denied, tab closed), the page calls `POST /leads/{id}/calls/{callId}/abandon` and the lead goes back to INTAKE_FAILED without waiting for a webhook. Only allowed while Retell has not reported the call as started. A lead stuck waiting on such a call shows a "Mark as not joined" button.
 - Agent 1 web call: the developer plays the patient. Agent 2 web call: the developer plays the insurance rep (Agent 2 asks only the missing questions).
 - "Test mock insurer" button (dashboard home): opens a web call with the Mock Insurer agent through `POST /mock-insurer/web-call` (no lead, no state change), so `lookup_member` can be tested on its own with a seeded member ID and DOB. The developer plays the clinic caller.
 
@@ -251,6 +252,7 @@ Web calls send the same webhooks (`call_started`, `call_ended`, `call_analyzed`)
 | POST | `/leads` | Create lead (form or JSON) |
 | POST | `/leads/{id}/start` | Phone mode: start the flow (places the Agent 1 call). Web mode: 409, use the "Start call" button |
 | POST | `/leads/{id}/web-call` | Web mode: create the web call the lead's current step needs (Agent 1 or Agent 2) and return Retell's Create Web Call response (`call_id`, `access_token`, `transport`, `ice_servers`, `expires_at`). 409 if the lead's state needs no call |
+| POST | `/leads/{id}/calls/{callId}/abandon` | Web mode: the browser could not join a call it created; fails the intake step so it can be started again |
 | POST | `/mock-insurer/web-call` | Web mode: create a "Test mock insurer" web call (no lead) |
 | POST | `/leads/{id}/retry` | Manually retry current step |
 | GET | `/leads/{id}` | Lead detail JSON |
