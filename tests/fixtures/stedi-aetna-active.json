@@ -1,0 +1,111 @@
+{
+  "_comment": "Hand-built from the response examples in Stedi's docs (eligibility-response-shapes, patient responsibility, network status pages) for the Aetna mock subscriber. Not a recorded response: replace with real output from `npm run stedi:check` once a test API key exists.",
+  "id": "ec_550e8400-e29b-41d4-a716-446655440000",
+  "payerId": "60054",
+  "payer": { "type": "PAYER", "name": { "organization": "AETNA" } },
+  "provider": { "name": { "organization": "Lakeside Behavioral Health" }, "npi": "1999999984" },
+  "subscriber": {
+    "memberId": "AETNA12345",
+    "name": { "person": { "firstName": "Jane", "lastName": "Doe" } },
+    "dateOfBirth": "2004-04-04",
+    "dates": {
+      "plan": { "start": "2026-01-01", "end": "2026-12-31" },
+      "eligibility": { "start": "2023-01-01" }
+    }
+  },
+  "plans": [
+    {
+      "name": "Open Access Plus",
+      "benefits": {
+        "statuses": [
+          {
+            "status": "ACTIVE_COVERAGE",
+            "coverageLevel": "EMPLOYEE_ONLY",
+            "insuranceType": "PREFERRED_PROVIDER_ORGANIZATION_PPO",
+            "network": { "indicator": "IN_AND_OUT_OF_NETWORK" },
+            "service": { "system": "STC", "value": "30", "definition": "Health Benefit Plan Coverage" }
+          },
+          {
+            "status": "ACTIVE_COVERAGE",
+            "coverageLevel": "EMPLOYEE_ONLY",
+            "insuranceType": "PREFERRED_PROVIDER_ORGANIZATION_PPO",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "CF", "definition": "Mental Health Provider - Outpatient" }
+          }
+        ],
+        "deductible": [
+          {
+            "amount": "1000",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "30", "definition": "Health Benefit Plan Coverage" },
+            "timePeriod": "CALENDAR_YEAR"
+          },
+          {
+            "amount": "500",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "30", "definition": "Health Benefit Plan Coverage" },
+            "timePeriod": "REMAINING"
+          },
+          {
+            "amount": "7500",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "OUT_OF_NETWORK" },
+            "service": { "system": "STC", "value": "30", "definition": "Health Benefit Plan Coverage" },
+            "timePeriod": "CALENDAR_YEAR"
+          },
+          {
+            "amount": "3000",
+            "coverageLevel": "FAMILY",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "30", "definition": "Health Benefit Plan Coverage" },
+            "timePeriod": "CALENDAR_YEAR"
+          }
+        ],
+        "outOfPocket": [
+          {
+            "amount": "6000",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "30", "definition": "Health Benefit Plan Coverage" },
+            "timePeriod": "CALENDAR_YEAR"
+          },
+          {
+            "amount": "250",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "30", "definition": "Health Benefit Plan Coverage" },
+            "timePeriod": "YEAR_TO_DATE"
+          }
+        ],
+        "coPayment": [
+          {
+            "amount": "2000",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "49", "definition": "Hospital - Room and Board" },
+            "timePeriod": "ADMISSION"
+          },
+          {
+            "amount": "35",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "CF", "definition": "Mental Health Provider - Outpatient" },
+            "timePeriod": "VISIT",
+            "priorAuthIndicator": "NOT_REQUIRED"
+          }
+        ],
+        "coInsurance": [
+          {
+            "percent": "0.2",
+            "coverageLevel": "INDIVIDUAL",
+            "network": { "indicator": "IN_NETWORK" },
+            "service": { "system": "STC", "value": "CF", "definition": "Mental Health Provider - Outpatient" }
+          }
+        ]
+      }
+    }
+  ],
+  "errors": []
+}

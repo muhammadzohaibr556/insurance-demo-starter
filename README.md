@@ -11,8 +11,8 @@ No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PL
 | Phase | Scope | State |
 |---|---|---|
 | 0 | Scaffold: TypeScript, Express, Prisma/SQLite, config, schema, seed | Done |
-| 1 | Mock eligibility API + adapters | Next |
-| 2 | Agent 1 end to end (web calls) | `CallLauncher` done |
+| 1 | Mock eligibility API + adapters | Done (live Stedi check waits for a test key) |
+| 2 | Agent 1 end to end (web calls) | Next (`CallLauncher` done) |
 | 3 | Eligibility step in the flow | |
 | 4 | Mock insurer + Agent 2 | |
 | 5 | Dashboard polish + demo script | |
@@ -44,6 +44,7 @@ npm run dev            # http://localhost:3000/health
 | `npm run db:push` | Sync `prisma/schema.prisma` to the database |
 | `npm run db:seed` | Upsert the mock members (safe to re-run) |
 | `npm run db:generate` | Regenerate the Prisma client into `src/generated/prisma` |
+| `npm run stedi:check` | Send one free Stedi mock eligibility request (needs `STEDI_TEST_API_KEY`) and print the normalized result |
 
 ## Environment
 
@@ -68,6 +69,25 @@ Seeded by `npm run db:seed` from [prisma/mockMembers.ts](prisma/mockMembers.ts).
 | Not found | `DHI999999999` (not seeded) | any | any | MEMBER_NOT_FOUND |
 
 Fields listed in a member's `phoneOnlyFields` come back as `null` from the mock 271, which is what triggers Agent 2.
+
+## Eligibility
+
+`POST /mock-eligibility` is the mock insurer's 270/271. It takes the same request body as Stedi's eligibility check and answers in Stedi's `plans` JSON shape, built from the `MockMember` row:
+
+```bash
+curl -s -X POST localhost:3000/mock-eligibility -H 'Content-Type: application/json' \
+  -d '{"provider":{"npi":"1999999984"},"subscriber":{"memberId":"DHI100000001","dateOfBirth":"1990-04-12"}}'
+```
+
+Both adapters (`ELIGIBILITY_ADAPTER=mock` or `stedi`) map that shape through one normalizer ([src/eligibility/x271.ts](src/eligibility/x271.ts)) into the `EligibilityResult` fields, and the completeness rule ([src/eligibility/completeness.ts](src/eligibility/completeness.ts)) lists the required fields that are still missing. Those missing fields are what Agent 2 asks about.
+
+- Mental health benefits are read from STC `MH` (also `CF`, `A4`, `A6`, `A8`); the deductible and out-of-pocket maximum fall back to plan level (STC `30`).
+- Whether the clinic is in network is taken from a payer message such as `PROVIDER IS IN NETWORK FOR MEMBER`. Most real 271s don't say, so with Stedi `inNetwork` is usually missing and left for the Agent 2 call.
+- AAA errors 71, 72, 73 and 75 mean the member was not found.
+
+### Stedi sandbox
+
+Create a **test** API key in the Stedi portal (free; sandbox accounts can only create test keys), put it in `STEDI_TEST_API_KEY`, then run `npm run stedi:check`. A test key only accepts Stedi's predefined mock requests, so the Stedi adapter only works with those exact patients (for example the Aetna mock member `AETNA12345`, Jane Doe, 2004-04-04).
 
 ## Retell setup (manual, by the developer)
 
@@ -110,6 +130,8 @@ src/
   db.ts            # Prisma client (SQLite via better-sqlite3 adapter)
   retellClient.ts  # Retell SDK client (created on first use)
   calls/           # CallLauncher: WebCallLauncher (default), PhoneCallLauncher (CALL_MODE=phone)
+  eligibility/     # EligibilityAdapter (mock, stedi), 271 normalizer, completeness rule
+  mockInsurer/     # POST /mock-eligibility and its 271 builder
   generated/       # Prisma client output (git-ignored, from `prisma generate`)
 prisma/
   schema.prisma    # Lead, InsuranceInfo, EligibilityResult, Call, LeadEvent, MockMember, MockCallReference
@@ -117,6 +139,7 @@ prisma/
   seed.ts
 prisma.config.ts   # Prisma 7 config (datasource URL, seed command)
 prompts/           # Retell agent prompts
+scripts/           # stedi-mock-check.ts
 tests/
 ```
 

@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import { prisma } from "./db.js";
+import { mockEligibilityRouter } from "./mockInsurer/api.js";
 
 export function createApp(): Express {
   const app = express();
@@ -17,6 +18,8 @@ export function createApp(): Express {
       res.status(503).json({ ok: false, db: "unavailable" });
     }
   });
+
+  app.use(mockEligibilityRouter);
 
   return app;
 }
