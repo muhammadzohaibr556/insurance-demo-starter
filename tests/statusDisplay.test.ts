@@ -19,7 +19,13 @@ describe("status display", () => {
   it("marks steps done, current and upcoming", () => {
     expect(journeySteps("NEW").map((s) => s.state)).toEqual(["current", "upcoming", "upcoming", "upcoming"]);
     expect(journeySteps("VERIFY_PENDING").map((s) => s.state)).toEqual(["done", "done", "current", "upcoming"]);
-    expect(journeySteps("VERIFIED").map((s) => s.state)).toEqual(["done", "done", "done", "done"]);
+    expect(journeySteps("VERIFIED", true).map((s) => s.state)).toEqual(["done", "done", "done", "done"]);
+  });
+
+  it("shows the insurer call as skipped when the lead finished without one", () => {
+    expect(journeySteps("VERIFIED").map((s) => s.state)).toEqual(["done", "done", "skipped", "done"]);
+    expect(journeySteps("MEMBER_NOT_FOUND").map((s) => s.state)).toEqual(["done", "done", "skipped", "done"]);
+    expect(journeySteps("VERIFY_PENDING").map((s) => s.state)).toEqual(["done", "done", "current", "upcoming"]);
   });
 
   it("puts every status in exactly one filter besides all", () => {

@@ -12,9 +12,9 @@ No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PL
 |---|---|---|
 | 0 | Scaffold: TypeScript, Express, Prisma/SQLite, config, schema, seed | Done |
 | 1 | Mock eligibility API + adapters | Done (live Stedi check waits for a test key) |
-| 2 | Agent 1 end to end (web calls) | Built; live call test pending (needs ngrok) |
-| 3 | Eligibility step in the flow | Next |
-| 4 | Mock insurer + Agent 2 | |
+| 2 | Agent 1 end to end (web calls) | Done (tested live) |
+| 3 | Eligibility step in the flow | Done |
+| 4 | Mock insurer + Agent 2 | Next |
 | 5 | Dashboard polish + demo script | |
 
 ## Requirements
@@ -106,7 +106,8 @@ Create a **test** API key in the Stedi portal (free; sandbox accounts can only c
 3. Put the ngrok URL in `PUBLIC_BASE_URL` (and `DASHBOARD_USER`/`DASHBOARD_PASSWORD`), restart `npm run dev`, and set Retell's webhook URL to `{PUBLIC_BASE_URL}/webhooks/retell`.
 4. Open **http://localhost:3000** (not the ngrok URL; browsers only allow the microphone on localhost or HTTPS), create a lead, open it and click **Start call**. Allow the microphone.
 5. Play the patient: say hello first, agree to share your insurance details, and give a seeded member ID and DOB, e.g. `DHI100000001` and April 12, 1990.
-6. Hang up. Retell sends `call_ended` and then `call_analyzed`; the page refreshes when the lead moves to **INTAKE_DONE** (or **INTAKE_FAILED**, with the reason in the timeline). Analysis usually takes a few seconds to a minute.
+6. Hang up. Retell sends `call_ended` and then `call_analyzed`; the lead moves to **Intake complete** (or **Intake needs retry**, with the reason in the timeline). Analysis usually takes a few seconds to a minute.
+7. The eligibility check then runs on its own (Phase 3) and the page refreshes with the outcome: **Verified** for `DHI100000001`, **Insurer call needed** for `DHI100000002` and `DHI100000004`, **Coverage inactive** for `DHI100000003`, **Member not found** for an unknown ID or a wrong date of birth. If the check fails (for example a Stedi error), the lead goes back to Intake complete with the reason and a **Run eligibility check** button.
 
 If the browser cannot join a call it created (microphone blocked, tab closed), the page marks the call as not joined and the lead goes back to INTAKE_FAILED, so you can start again. A lead left waiting on a call that never started has a **Mark as not joined** button.
 
@@ -118,6 +119,7 @@ If the browser cannot join a call it created (microphone blocked, tab closed), t
 | GET | `/leads`, `/leads/{id}` | List leads / lead detail with insurance info, calls and timeline |
 | POST | `/leads/{id}/web-call` | Web mode: create the Agent 1 web call; returns Retell's Create Web Call response (used by the browser SDK) |
 | POST | `/leads/{id}/calls/{callId}/abandon` | Web mode: the browser could not join this call |
+| POST | `/leads/{id}/eligibility` | Run the eligibility check by hand (it normally starts on its own after intake) |
 | POST | `/leads/{id}/start`, `/leads/{id}/retry` | Phone mode: place / retry the Agent 1 phone call |
 | POST | `/webhooks/retell` | Retell webhooks (signature checked) |
 | POST | `/mock-eligibility` | Mock insurer 270/271 |

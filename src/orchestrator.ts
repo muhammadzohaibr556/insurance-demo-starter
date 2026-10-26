@@ -27,20 +27,41 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 export const INTAKE_CALL_NEEDED: readonly LeadStatus[] = ["NEW", "INTAKE_FAILED"];
 export const CALL_IN_PROGRESS: readonly LeadStatus[] = ["INTAKE_CALLING", "VERIFY_CALLING"];
 
+// Where an eligibility check can end (section 7: VERIFIED when nothing is
+// missing, VERIFY_PENDING when Agent 2 has questions to ask). NEEDS_HUMAN
+// when the payer answered but the coverage status is unknown.
+export const ELIGIBILITY_OUTCOMES = ["VERIFIED", "VERIFY_PENDING", "INACTIVE", "MEMBER_NOT_FOUND", "NEEDS_HUMAN"] as const;
+export type EligibilityOutcomeStatus = (typeof ELIGIBILITY_OUTCOMES)[number];
+
 export type LeadEventInput =
   | { type: "intake_call_started"; callId?: string }
   | { type: "intake_completed"; callId: string }
-  | { type: "intake_failed"; callId?: string; reason: string };
+  | { type: "intake_failed"; callId?: string; reason: string }
+  // INTAKE_DONE -> ELIGIBILITY_CHECKED claims the lead while the check runs,
+  // so it cannot run twice at once.
+  | { type: "eligibility_check_started" }
+  // The check itself failed (payer or network error): back to INTAKE_DONE so
+  // it can be run again.
+  | { type: "eligibility_check_failed"; reason: string }
+  | { type: "eligibility_completed"; to: EligibilityOutcomeStatus; resultId: string; reason: string };
 
-const TRANSITIONS: { [K in LeadEventInput["type"]]: { from: readonly LeadStatus[]; to: LeadStatus } } = {
+const TRANSITIONS: { [K in LeadEventInput["type"]]: { from: readonly LeadStatus[]; to: LeadStatus | null } } = {
   intake_call_started: { from: INTAKE_CALL_NEEDED, to: "INTAKE_CALLING" },
   intake_completed: { from: ["INTAKE_CALLING"], to: "INTAKE_DONE" },
   intake_failed: { from: ["INTAKE_CALLING"], to: "INTAKE_FAILED" },
+  eligibility_check_started: { from: ["INTAKE_DONE"], to: "ELIGIBILITY_CHECKED" },
+  eligibility_check_failed: { from: ["ELIGIBILITY_CHECKED"], to: "INTAKE_DONE" },
+  // The target comes from the event (one of ELIGIBILITY_OUTCOMES).
+  eligibility_completed: { from: ["ELIGIBILITY_CHECKED"], to: null },
 };
 
 export function nextStatus(current: string, event: LeadEventInput): LeadStatus | null {
   const transition = TRANSITIONS[event.type];
-  return (transition.from as readonly string[]).includes(current) ? transition.to : null;
+  if (!(transition.from as readonly string[]).includes(current)) return null;
+  if (event.type === "eligibility_completed") {
+    return (ELIGIBILITY_OUTCOMES as readonly string[]).includes(event.to) ? event.to : null;
+  }
+  return transition.to;
 }
 
 export type AdvanceResult = { applied: true; from: LeadStatus; to: LeadStatus } | { applied: false; status: string | null };

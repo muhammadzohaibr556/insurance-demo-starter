@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { CallLauncher, LaunchedCall } from "./calls/types.js";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
+import type { EligibilityAdapter } from "./eligibility/types.js";
+import { scheduleEligibilityCheck } from "./eligibilityStep.js";
 import { HttpError } from "./httpError.js";
 import { scheduleJob } from "./jobs.js";
 import { advance, logLeadEvent } from "./orchestrator.js";
@@ -154,11 +156,12 @@ export function intakeOutcome(analysis: IntakeAnalysis): { outcome: IntakeOutcom
 }
 
 // call_analyzed for an Agent 1 call. Saves the extracted insurance details
-// (only with consent) and moves the lead to INTAKE_DONE or INTAKE_FAILED.
+// (only with consent) and moves the lead to INTAKE_DONE (then starts the
+// eligibility check) or INTAKE_FAILED.
 export async function handleIntakeAnalyzed(
   call: { id: string; leadId: string },
   customAnalysisData: unknown,
-  launcher: CallLauncher,
+  deps: { launcher: CallLauncher; eligibilityAdapter: EligibilityAdapter },
 ): Promise<void> {
   const analysis = parseIntakeAnalysis(customAnalysisData);
   const { outcome, reason } = intakeOutcome(analysis);
@@ -174,12 +177,14 @@ export async function handleIntakeAnalyzed(
   }
 
   if (outcome === "intake_done") {
-    await advance(call.leadId, { type: "intake_completed", callId: call.id });
+    const result = await advance(call.leadId, { type: "intake_completed", callId: call.id });
+    // Phase 3: the eligibility check follows on its own.
+    if (result.applied) scheduleEligibilityCheck(call.leadId, deps.eligibilityAdapter);
     return;
   }
   const result = await advance(call.leadId, { type: "intake_failed", callId: call.id, reason: reason ?? outcome });
   if (result.applied && outcome !== "no_consent") {
-    await scheduleIntakeRetry(call.leadId, launcher);
+    await scheduleIntakeRetry(call.leadId, deps.launcher);
   }
 }
 

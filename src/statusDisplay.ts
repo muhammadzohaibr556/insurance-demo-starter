@@ -21,7 +21,7 @@ export const STATUS_DISPLAY: Record<LeadStatus, StatusDisplay> = {
   INTAKE_CALLING: { label: "Intake call live", tone: "progress", step: 0, final: false },
   INTAKE_FAILED: { label: "Intake needs retry", tone: "attention", step: 0, final: false },
   INTAKE_DONE: { label: "Intake complete", tone: "progress", step: 1, final: false },
-  ELIGIBILITY_CHECKED: { label: "Coverage checked", tone: "progress", step: 1, final: false },
+  ELIGIBILITY_CHECKED: { label: "Checking coverage", tone: "progress", step: 1, final: false },
   VERIFY_PENDING: { label: "Insurer call needed", tone: "progress", step: 2, final: false },
   VERIFY_CALLING: { label: "Insurer call live", tone: "progress", step: 2, final: false },
   VERIFIED: { label: "Verified", tone: "success", step: 3, final: true },
@@ -39,6 +39,7 @@ export function statusDisplay(status: string): StatusDisplay {
 // "Intake call started" rather than the live "Intake call live".
 const TRANSITION_TITLES: Partial<Record<LeadStatus, string>> = {
   INTAKE_CALLING: "Intake call started",
+  ELIGIBILITY_CHECKED: "Eligibility check started",
   VERIFY_CALLING: "Insurer call started",
 };
 
@@ -47,14 +48,19 @@ export function transitionTitle(status: string | null): string {
   return TRANSITION_TITLES[status as LeadStatus] ?? statusDisplay(status).label;
 }
 
-export type StepState = "done" | "current" | "upcoming";
+export type StepState = "done" | "current" | "upcoming" | "skipped";
 
-export function journeySteps(status: string): { label: string; state: StepState }[] {
+const INSURER_CALL_STEP = 2;
+
+// `hadInsurerCall`: whether an Agent 2 call happened. A lead that finished
+// without one (verified from the 271 alone, inactive, not found) shows the
+// insurer call as skipped rather than done.
+export function journeySteps(status: string, hadInsurerCall = false): { label: string; state: StepState }[] {
   const { step, final } = statusDisplay(status);
-  return JOURNEY_STEPS.map((label, index) => ({
-    label,
-    state: final || index < step ? "done" : index === step ? "current" : "upcoming",
-  }));
+  return JOURNEY_STEPS.map((label, index) => {
+    if (index === INSURER_CALL_STEP && step > INSURER_CALL_STEP && !hadInsurerCall) return { label, state: "skipped" };
+    return { label, state: final || index < step ? "done" : index === step ? "current" : "upcoming" };
+  });
 }
 
 // Leads-page filters. "all" shows everything.
@@ -88,6 +94,21 @@ export function relativeTime(date: Date, now: Date = new Date()): string {
   if (days < 7) return `${days} d ago`;
   return date.toLocaleDateString();
 }
+
+export const BENEFIT_LABELS: Record<string, string> = {
+  planType: "Plan type",
+  inNetwork: "Clinic in network",
+  deductibleTotal: "Deductible",
+  deductibleMet: "Deductible met",
+  oopMaxTotal: "Out-of-pocket max",
+  oopMaxMet: "Out-of-pocket met",
+  copay: "Copay per visit",
+  coinsurancePct: "Coinsurance",
+  priorAuthRequired: "Prior authorization",
+  referralRequired: "Referral",
+  visitLimit: "Visit limit",
+  visitsUsed: "Visits used",
+};
 
 // "DHI100000001" -> "DHI 100 000 001": easier to read back over the phone.
 export function groupMemberId(memberId: string): string {

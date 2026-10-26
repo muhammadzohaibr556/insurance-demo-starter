@@ -25,7 +25,10 @@ if (widget) setUpCallWidget(widget);
 const pollSection = document.querySelector("[data-poll-status]");
 if (pollSection) {
   const { leadUrl, status } = pollSection.dataset;
-  waitForStatusChange(leadUrl, status, pollSection.querySelector("[data-poll-note]"));
+  // Call pages show progress notes and the webhook hint; other waits
+  // (eligibility check) just refresh when the status changes.
+  const note = pollSection.querySelector("[data-poll-note]");
+  waitForStatusChange(leadUrl, status, note, { webhookHint: Boolean(note) });
 
   // A web call that Retell never reported as started (e.g. the page was
   // closed before joining) can be marked failed by hand.
@@ -202,7 +205,7 @@ async function abandonCall(leadUrl, callId, reason) {
 }
 
 // Polls the lead until its status differs from `status`, then reloads.
-function waitForStatusChange(leadUrl, status, note) {
+function waitForStatusChange(leadUrl, status, note, { webhookHint = true } = {}) {
   const startedAt = Date.now();
   if (note) note.textContent = "Waiting for Retell's call analysis… the page refreshes when the lead's status changes.";
 
@@ -219,7 +222,7 @@ function waitForStatusChange(leadUrl, status, note) {
     } catch {
       // Network blip: try again next tick.
     }
-    if (note && Date.now() - startedAt > WEBHOOK_HINT_MS) {
+    if (note && webhookHint && Date.now() - startedAt > WEBHOOK_HINT_MS) {
       note.textContent =
         "Still waiting for Retell's webhook. Check that ngrok is running and the Retell webhook URL is {PUBLIC_BASE_URL}/webhooks/retell.";
     }

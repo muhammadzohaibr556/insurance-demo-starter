@@ -5,6 +5,7 @@ import { createApp } from "../src/app.js";
 import { prisma } from "../src/db.js";
 import { cancelJob, pendingJobKeys } from "../src/jobs.js";
 import { FakeLauncher } from "./helpers/fakeLauncher.js";
+import { waitForStatus } from "./helpers/waitFor.js";
 
 const API_KEY = "key_test_webhooks";
 
@@ -97,7 +98,7 @@ describe("POST /webhooks/retell security", () => {
 });
 
 describe("Agent 1 webhooks", () => {
-  it("call_started -> call_ended -> call_analyzed ends in INTAKE_DONE with the extracted details", async () => {
+  it("call_started -> call_ended -> call_analyzed saves the details, then the eligibility check verifies the lead", async () => {
     const { leadId, callId } = await leadWithIntakeCall();
 
     expect((await sendWebhook({ event: "call_started", call: retellCall(callId, { call_status: "ongoing" }) })).status).toBe(204);
@@ -118,9 +119,13 @@ describe("Agent 1 webhooks", () => {
     });
     expect((await sendWebhook({ event: "call_analyzed", call: analyzed })).status).toBe(204);
 
+    // Intake completes, then the mock eligibility check (DHI100000001 is the
+    // fully covered member) runs in the background and verifies the lead.
+    await waitForStatus(leadId, "VERIFIED");
     lead = await getLead(leadId);
-    expect(lead.status).toBe("INTAKE_DONE");
     expect(lead.calls[0]).toMatchObject({ outcome: "intake_done", recordingUrl: "https://example.com/recording.wav" });
+    const transitions = await prisma.leadEvent.findMany({ where: { leadId, type: "transition" }, orderBy: { createdAt: "asc" } });
+    expect(transitions.map((t) => t.toStatus)).toEqual(["INTAKE_CALLING", "INTAKE_DONE", "ELIGIBILITY_CHECKED", "VERIFIED"]);
     expect(lead.insuranceInfo).toMatchObject({
       payerName: "Demo Health Insurance",
       memberId: "DHI100000001",
@@ -141,10 +146,12 @@ describe("Agent 1 webhooks", () => {
 
     await sendWebhook(analyzed);
     await sendWebhook(analyzed);
+    await waitForStatus(leadId, "VERIFIED");
 
-    const transitions = await prisma.leadEvent.findMany({ where: { leadId, type: "transition" } });
-    expect(transitions.map((t) => t.toStatus)).toEqual(["INTAKE_CALLING", "INTAKE_DONE"]);
+    const transitions = await prisma.leadEvent.findMany({ where: { leadId, type: "transition" }, orderBy: { createdAt: "asc" } });
+    expect(transitions.map((t) => t.toStatus)).toEqual(["INTAKE_CALLING", "INTAKE_DONE", "ELIGIBILITY_CHECKED", "VERIFIED"]);
     expect(await prisma.leadEvent.count({ where: { leadId, type: "call_analyzed" } })).toBe(1);
+    expect(await prisma.eligibilityResult.count({ where: { leadId } })).toBe(1);
   });
 
   it("records a dependent's policyholder", async () => {
@@ -223,7 +230,7 @@ describe("Agent 1 webhooks", () => {
     expect((await getLead(leadId)).status).toBe("INTAKE_CALLING");
 
     await sendWebhook({ event: "call_analyzed", call: retellCall(secondCall, { call_analysis: { custom_analysis_data: fullIntake } }) });
-    expect((await getLead(leadId)).status).toBe("INTAKE_DONE");
+    await waitForStatus(leadId, "VERIFIED");
   });
 
   it("handles phone_call payloads the same way", async () => {
@@ -246,7 +253,7 @@ describe("Agent 1 webhooks", () => {
       }),
     });
 
-    expect((await getLead(lead.id)).status).toBe("INTAKE_DONE");
+    await waitForStatus(lead.id, "VERIFIED");
   });
 
   it("schedules a retry in phone mode when the call does not connect", async () => {

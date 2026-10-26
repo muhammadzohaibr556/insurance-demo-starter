@@ -14,7 +14,7 @@
   };
   const benefitRows = [
     ["planType", "Plan type", (v) => v],
-    ["inNetwork", "In network", (v) => (v ? "Yes" : "No")],
+    ["inNetwork", "Clinic in network", (v) => (v ? "Yes" : "No")],
     ["deductibleTotal", "Deductible", (v) => "$" + v.toLocaleString()],
     ["deductibleMet", "Deductible met", (v) => "$" + v.toLocaleString()],
     ["copay", "Copay per visit", (v) => "$" + v.toLocaleString()],
@@ -22,6 +22,8 @@
     ["priorAuthRequired", "Prior authorization", (v) => (v ? "Required" : "Not required")],
   ];
   const missing = eligibility ? JSON.parse(eligibility.missingFields) : [];
+  const coverageTone = { active: "tone-success", inactive: "tone-blocked", not_found: "tone-blocked", unknown: "tone-attention" };
+  const coverageLabel = { active: "Active", inactive: "Inactive", not_found: "Not found", unknown: "Unclear" };
 %>
 
 <a class="back" href="/"><i class="ti ti-arrow-left" aria-hidden="true"></i> All leads</a>
@@ -42,10 +44,10 @@
     <%- include("partials/status", { status: lead.status }) %>
   </div>
   <ol class="stepper" aria-label="Progress">
-    <% display.journeySteps(lead.status).forEach((step, index) => { %>
+    <% display.journeySteps(lead.status, hadInsurerCall).forEach((step, index) => { %>
       <li class="step <%= step.state %>"<%- step.state === "current" ? ' aria-current="step"' : "" %>>
-        <span class="dot"><% if (step.state === "done") { %><i class="ti ti-check" aria-hidden="true"></i><% } else { %><%= index + 1 %><% } %></span>
-        <span class="step-name"><%= step.label %></span>
+        <span class="dot"><% if (step.state === "done") { %><i class="ti ti-check" aria-hidden="true"></i><% } else if (step.state === "skipped") { %><i class="ti ti-minus" aria-hidden="true"></i><% } else { %><%= index + 1 %><% } %></span>
+        <span class="step-name"><%= step.label %><% if (step.state === "skipped") { %> <span class="step-note">not needed</span><% } %></span>
       </li>
     <% }) %>
   </ol>
@@ -109,6 +111,60 @@
           <button type="button" class="secondary section-gap" data-abandon data-call-id="<%= latestCall.id %>"><i class="ti ti-phone-x" aria-hidden="true"></i> Mark as not joined</button>
         <% } %>
       </section>
+    <% } else if (lead.status === "INTAKE_DONE") { %>
+      <section class="card next-step" data-poll-status data-lead-url="/leads/<%= lead.id %>" data-status="INTAKE_DONE">
+        <div class="card-head"><h2><i class="ti ti-shield-search" aria-hidden="true"></i> Eligibility check</h2></div>
+        <% if (lastCheckFailure) { %>
+          <p class="notice error"><%= lastCheckFailure %></p>
+        <% } %>
+        <p class="muted">Checks <%= info?.payerName ?? "the insurer" %> for active coverage and outpatient mental health benefits, using the member ID and date of birth from the intake call. It starts on its own after intake; run it here if it didn't or if it failed.</p>
+        <form method="post" action="/leads/<%= lead.id %>/eligibility" class="section-gap">
+          <button type="submit"><i class="ti ti-shield-check" aria-hidden="true"></i> Run eligibility check</button>
+        </form>
+      </section>
+    <% } else if (lead.status === "ELIGIBILITY_CHECKED") { %>
+      <section class="card next-step" data-poll-status data-lead-url="/leads/<%= lead.id %>" data-status="ELIGIBILITY_CHECKED">
+        <div class="waiting">
+          <span class="spinner" aria-hidden="true"></span>
+          <div>
+            <h2>Checking coverage</h2>
+            <p class="muted">Asking <%= info?.payerName ?? "the insurer" %> for <%= lead.firstName %>'s eligibility and benefits. This page refreshes on its own.</p>
+          </div>
+        </div>
+      </section>
+    <% } else if (lead.status === "VERIFY_PENDING") { %>
+      <section class="card next-step outcome tone-border-progress">
+        <div class="card-head"><h2><i class="ti ti-phone-calling" aria-hidden="true"></i> Insurer call needed</h2></div>
+        <p class="muted">Coverage is active, but the electronic check didn't return everything. Agent 2 will call the insurer and ask only about:</p>
+        <ul class="question-list">
+          <% missing.forEach((field) => { %><li><i class="ti ti-help-circle" aria-hidden="true"></i><%= display.BENEFIT_LABELS[field] ?? field %></li><% }) %>
+        </ul>
+        <p class="muted small section-gap">The Agent 2 web call is added in Phase 4.</p>
+      </section>
+    <% } else if (lead.status === "VERIFIED") { %>
+      <section class="card next-step outcome tone-border-success">
+        <div class="outcome-head"><span class="outcome-icon success"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+          <div><h2>Coverage verified</h2><p class="muted"><%= hadInsurerCall ? "Confirmed with the insurer by phone." : "Everything needed came back in the electronic check, so no insurer call was needed." %></p></div>
+        </div>
+      </section>
+    <% } else if (lead.status === "INACTIVE") { %>
+      <section class="card next-step outcome tone-border-blocked">
+        <div class="outcome-head"><span class="outcome-icon blocked"><i class="ti ti-shield-x" aria-hidden="true"></i></span>
+          <div><h2>Coverage inactive</h2><p class="muted">The plan <%= eligibility?.termDate ? "ended on " + eligibility.termDate : "is not active" %>. Ask <%= lead.firstName %> whether they have other insurance, or discuss self-pay.</p></div>
+        </div>
+      </section>
+    <% } else if (lead.status === "MEMBER_NOT_FOUND") { %>
+      <section class="card next-step outcome tone-border-blocked">
+        <div class="outcome-head"><span class="outcome-icon blocked"><i class="ti ti-user-question" aria-hidden="true"></i></span>
+          <div><h2>Member not found</h2><p class="muted">The insurer couldn't find member <code><%= info?.memberId ?? "?" %></code> born <%= info?.dob ?? "?" %>. Check the ID and date of birth with <%= lead.firstName %>.</p></div>
+        </div>
+      </section>
+    <% } else if (lead.status === "NEEDS_HUMAN") { %>
+      <section class="card next-step outcome tone-border-attention">
+        <div class="outcome-head"><span class="outcome-icon attention"><i class="ti ti-user-check" aria-hidden="true"></i></span>
+          <div><h2>Needs staff review</h2><p class="muted">The insurer's answer was unclear. Review the coverage details below and follow up by phone.</p></div>
+        </div>
+      </section>
     <% } %>
 
     <section class="card">
@@ -141,11 +197,19 @@
 
     <section class="card">
       <div class="card-head"><h2><i class="ti ti-shield-check" aria-hidden="true"></i> Coverage</h2>
-        <% if (eligibility) { %><span class="muted small">via <%= eligibility.adapter %> 271</span><% } %>
+        <% if (eligibility) { %><span class="pill <%= coverageTone[eligibility.coverageStatus] ?? "tone-neutral" %>"><%= coverageLabel[eligibility.coverageStatus] ?? eligibility.coverageStatus %></span><% } %>
       </div>
       <% if (!eligibility) { %>
         <p class="muted">The eligibility check runs automatically once intake is complete. Benefits the insurer only gives by phone are marked “Ask by phone”.</p>
       <% } else { %>
+        <div class="coverage-meta">
+          <span><i class="ti ti-database" aria-hidden="true"></i><%= eligibility.adapter === "mock" ? "Mock insurer" : "Stedi" %> 271</span>
+          <% if (eligibility.effectiveDate) { %><span><i class="ti ti-calendar-check" aria-hidden="true"></i>From <%= eligibility.effectiveDate %></span><% } %>
+          <% if (eligibility.termDate) { %><span><i class="ti ti-calendar-x" aria-hidden="true"></i>Until <%= eligibility.termDate %></span><% } %>
+          <span><i class="ti ti-clock" aria-hidden="true"></i>Checked <%= display.relativeTime(eligibility.createdAt) %></span>
+        </div>
+      <% } %>
+      <% if (eligibility && eligibility.coverageStatus === "active") { %>
         <ul class="checklist">
           <% benefitRows.forEach(([field, label, format]) => { const value = eligibility[field]; %>
             <li>

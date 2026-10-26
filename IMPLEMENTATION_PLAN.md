@@ -161,6 +161,8 @@ All transitions live in `orchestrator.ts`. Webhooks and user actions only call `
 - `CALL_MODE=web` (default): nobody automatically. The lead detail page shows a "Start call" button; clicking it creates the web call (the lead moves to INTAKE_CALLING / VERIFY_CALLING when the call is created). No automatic retries: after INTAKE_FAILED the button is shown again. A web call that is created but never joined ends with `error_user_not_joined` and counts as failed.
 - `CALL_MODE=phone` (optional): the orchestrator places the phone call itself (`POST /leads/{id}/start` for Agent 1, right after VERIFY_PENDING for Agent 2) and retries INTAKE_FAILED up to 3x, 30 min apart.
 
+**Eligibility step (built in Phase 3):** when intake completes, the check runs in the background (the Retell webhook is answered first). INTAKE_DONE -> ELIGIBILITY_CHECKED claims the lead while the adapter runs, so a check never runs twice; the outcome moves it on to VERIFIED / VERIFY_PENDING / INACTIVE / MEMBER_NOT_FOUND, or NEEDS_HUMAN when the 271 leaves coverage unclear. If the check itself fails (network, payer error, no member ID), the lead goes back to INTAKE_DONE with the reason, and `POST /leads/{id}/eligibility` (the "Run eligibility check" button) runs it again. A check interrupted by a restart is reset to INTAKE_DONE at startup.
+
 **Completeness rule:** a result is complete when `coverage_status == active` and every field in `REQUIRED_FIELDS[service_type]` is non-null. Start with: `plan_type, in_network, deductible_total, deductible_met, copay or coinsurance_pct, prior_auth_required`.
 
 ## 8. Retell setup

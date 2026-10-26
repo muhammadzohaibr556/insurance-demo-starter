@@ -2,6 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import type { CallLauncher } from "../calls/types.js";
 import { prisma } from "../db.js";
+import type { EligibilityAdapter } from "../eligibility/types.js";
+import { runEligibilityCheck } from "../eligibilityStep.js";
 import { HttpError } from "../httpError.js";
 import { abandonIntakeWebCall, startIntakeCall } from "../intake.js";
 import { INTAKE_CALL_NEEDED, type LeadStatus } from "../orchestrator.js";
@@ -42,7 +44,7 @@ export async function getLeadDetail(id: string) {
 // HTML form posts get a redirect to the lead page; API clients get JSON.
 const wantsHtml = (contentType: string | undefined) => contentType?.includes("application/x-www-form-urlencoded") ?? false;
 
-export function leadsRouter(getLauncher: () => CallLauncher): Router {
+export function leadsRouter(getLauncher: () => CallLauncher, getEligibilityAdapter: () => EligibilityAdapter): Router {
   const router = Router();
 
   router.post("/leads", async (req, res) => {
@@ -113,6 +115,18 @@ export function leadsRouter(getLauncher: () => CallLauncher): Router {
     const launched = await startIntakeCall(lead.id, launcher);
     if (launched.callType !== "web") throw new HttpError(500, "Expected a web call");
     res.status(201).json(launched.webCall);
+  });
+
+  // Runs the eligibility check by hand: for a lead that finished intake
+  // before Phase 3 existed, or after a failed check. It normally starts on
+  // its own when intake completes.
+  router.post("/leads/:id/eligibility", async (req, res) => {
+    const outcome = await runEligibilityCheck(req.params.id, getEligibilityAdapter());
+    if (wantsHtml(req.headers["content-type"])) {
+      res.redirect(303, `/dashboard/leads/${req.params.id}`);
+      return;
+    }
+    res.status(201).json(outcome);
   });
 
   // The browser reports a web call it created but could not join.

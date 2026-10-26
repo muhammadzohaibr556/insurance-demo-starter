@@ -5,8 +5,10 @@ import { createCallLauncher } from "./calls/index.js";
 import type { CallLauncher } from "./calls/types.js";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
+import { createEligibilityAdapter } from "./eligibility/index.js";
+import type { EligibilityAdapter } from "./eligibility/types.js";
 import { errorHandler } from "./httpError.js";
-import { mockEligibilityRouter } from "./mockInsurer/api.js";
+import { mockEligibilityRouter, runMockEligibilityCheck } from "./mockInsurer/api.js";
 import { retellCallApi, verifyRetellSignature } from "./retellClient.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { leadsRouter } from "./routes/leads.js";
@@ -19,6 +21,7 @@ const PROJECT_ROOT = path.resolve(import.meta.dirname, "..");
 // Overrides for tests. Anything left out comes from config.
 export interface AppDeps {
   callLauncher?: CallLauncher;
+  eligibilityAdapter?: EligibilityAdapter;
   retellApiKey?: string;
   // null turns basic auth off even if DASHBOARD_USER/PASSWORD are set.
   dashboardAuth?: BasicAuthCredentials | null;
@@ -28,6 +31,8 @@ export function createApp(deps: AppDeps = {}): Express {
   const app = express();
   const launcher = deps.callLauncher ?? createCallLauncher(config, retellCallApi);
   const getLauncher = () => launcher;
+  const eligibilityAdapter = deps.eligibilityAdapter ?? createEligibilityAdapter(config, runMockEligibilityCheck);
+  const getEligibilityAdapter = () => eligibilityAdapter;
   const dashboardAuth =
     deps.dashboardAuth !== undefined
       ? deps.dashboardAuth
@@ -53,6 +58,7 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use(
     webhooksRouter({
       getLauncher,
+      getEligibilityAdapter,
       getApiKey: () => deps.retellApiKey ?? config.RETELL_API_KEY,
       verify: verifyRetellSignature,
     }),
@@ -66,7 +72,7 @@ export function createApp(deps: AppDeps = {}): Express {
 
   app.use("/public", express.static(path.join(PROJECT_ROOT, "public")));
   app.use(dashboardRouter(getLauncher));
-  app.use(leadsRouter(getLauncher));
+  app.use(leadsRouter(getLauncher, getEligibilityAdapter));
   app.use(mockEligibilityRouter);
 
   app.use(errorHandler);

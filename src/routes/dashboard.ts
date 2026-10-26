@@ -49,11 +49,16 @@ export function dashboardRouter(getLauncher: () => CallLauncher): Router {
   router.get("/dashboard/leads/:id", async (req, res) => {
     const lead = await getLeadDetail(req.params.id);
     const status = lead.status as LeadStatus;
+    const lastCheckFailure = [...lead.events]
+      .reverse()
+      .find((event) => event.type === "transition" && event.message === "eligibility_check_failed");
     res.render("lead", {
       lead,
       agent1Id: config.AGENT1_ID,
       needsIntakeCall: INTAKE_CALL_NEEDED.includes(status),
       callInProgress: CALL_IN_PROGRESS.includes(status),
+      hadInsurerCall: lead.calls.some((call) => call.agent === "agent2"),
+      lastCheckFailure: lastCheckFailure?.data ? (JSON.parse(lastCheckFailure.data) as { reason?: string }).reason : undefined,
     });
   });
 

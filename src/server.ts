@@ -1,6 +1,10 @@
 import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { prisma } from "./db.js";
+import { recoverInterruptedChecks } from "./eligibilityStep.js";
+
+const recovered = await recoverInterruptedChecks();
+if (recovered > 0) console.log(`Reset ${recovered} eligibility check(s) interrupted by a restart`);
 
 const app = createApp();
 

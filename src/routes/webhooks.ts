@@ -7,6 +7,7 @@
 import express, { Router } from "express";
 import { z } from "zod";
 import type { CallLauncher } from "../calls/types.js";
+import type { EligibilityAdapter } from "../eligibility/types.js";
 import { prisma } from "../db.js";
 import { handleIntakeAnalyzed, handleIntakeEnded } from "../intake.js";
 import { logLeadEvent } from "../orchestrator.js";
@@ -30,6 +31,7 @@ type RetellCall = z.infer<typeof webhookSchema>["call"];
 
 export interface WebhookDeps {
   getLauncher: () => CallLauncher;
+  getEligibilityAdapter: () => EligibilityAdapter;
   // Returns the API key that verifies signatures (the one with Retell's
   // webhook badge), or undefined when none is configured.
   getApiKey: () => string | undefined;
@@ -61,14 +63,15 @@ export function webhooksRouter(deps: WebhookDeps): Router {
       return;
     }
 
-    await handleEvent(payload.event, payload.call, deps.getLauncher());
+    await handleEvent(payload.event, payload.call, deps);
     res.status(204).end();
   });
 
   return router;
 }
 
-async function handleEvent(event: string, retellCall: RetellCall, launcher: CallLauncher): Promise<void> {
+async function handleEvent(event: string, retellCall: RetellCall, deps: WebhookDeps): Promise<void> {
+  const launcher = deps.getLauncher();
   // Only calls we created have a Call row. Others (dashboard test calls,
   // the mock insurer test call) are acknowledged and ignored.
   const call = await prisma.call.findUnique({ where: { id: retellCall.call_id } });
@@ -104,7 +107,12 @@ async function handleEvent(event: string, retellCall: RetellCall, launcher: Call
         data: { ...endedFields(retellCall), analysis: JSON.stringify(analysis) },
       });
       await logLeadEvent(call.leadId, "call_analyzed", { message: `${callName(call.agent)} analyzed`, data: { callId: call.id } });
-      if (call.agent === "agent1") await handleIntakeAnalyzed(call, analysis.custom_analysis_data, launcher);
+      if (call.agent === "agent1") {
+        await handleIntakeAnalyzed(call, analysis.custom_analysis_data, {
+          launcher,
+          eligibilityAdapter: deps.getEligibilityAdapter(),
+        });
+      }
       return;
     }
 
