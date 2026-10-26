@@ -10,6 +10,17 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.49.0/dist/tabler-icons.min.css">
   <link rel="stylesheet" href="/public/styles.css">
+  <script>
+    // Apply the saved theme before first paint (theme.js handles the switch).
+    try {
+      const theme = localStorage.getItem("theme");
+      if (theme === "light" || theme === "dark") {
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="color-scheme"]').content = theme;
+      }
+    } catch {}
+  </script>
+  <script type="module" src="/public/theme.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -17,9 +28,16 @@
       <span class="brand-mark"><i class="ti ti-heart-handshake" aria-hidden="true"></i></span>
       <span><span class="brand-name"><%= clinicName %></span><span class="brand-sub">Insurance verification</span></span>
     </a>
-    <span class="topbar-meta">
-      <i class="ti <%= callMode === "web" ? "ti-headset" : "ti-phone" %>" aria-hidden="true"></i>
-      <%= callMode === "web" ? "Web calls (browser mic)" : "Phone calls" %>
-    </span>
+    <div class="topbar-right">
+      <span class="topbar-meta">
+        <i class="ti <%= callMode === "web" ? "ti-headset" : "ti-phone" %>" aria-hidden="true"></i>
+        <%= callMode === "web" ? "Web calls (browser mic)" : "Phone calls" %>
+      </span>
+      <div class="theme-switch" role="group" aria-label="Theme" data-theme-switch>
+        <button type="button" data-theme-option="light" aria-pressed="false" title="Light"><i class="ti ti-sun" aria-hidden="true"></i><span class="label">Light</span></button>
+        <button type="button" data-theme-option="dark" aria-pressed="false" title="Dark"><i class="ti ti-moon" aria-hidden="true"></i><span class="label">Dark</span></button>
+        <button type="button" data-theme-option="system" aria-pressed="true" title="System"><i class="ti ti-device-desktop" aria-hidden="true"></i><span class="label">System</span></button>
+      </div>
+    </div>
   </header>
   <main>

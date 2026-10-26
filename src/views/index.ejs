@@ -5,7 +5,7 @@
     <h1>Leads</h1>
     <p>Test patients moving through intake, eligibility and insurer verification.</p>
   </div>
-  <a class="button" href="#new-lead"><i class="ti ti-user-plus" aria-hidden="true"></i> New lead</a>
+  <a class="button" href="#new-lead" data-new-lead><i class="ti ti-user-plus" aria-hidden="true"></i> New lead</a>
 </div>
 
 <section class="kpis" aria-label="Summary">
@@ -77,4 +77,36 @@
   </form>
 </section>
 
+<script>
+  // "New lead" jumps to the form, puts the cursor in First name and
+  // highlights the form once the scroll has finished, so the click visibly
+  // does something even when the form is already on screen. Without JS the
+  // link still scrolls to #new-lead.
+  document.querySelector("[data-new-lead]")?.addEventListener("click", (event) => {
+    const form = document.getElementById("new-lead");
+    if (!form) return;
+    event.preventDefault();
+    history.replaceState(null, "", "#new-lead");
+
+    let highlighted = false;
+    const highlight = () => {
+      if (highlighted) return;
+      highlighted = true;
+      form.querySelector("input[name=firstName]")?.focus({ preventScroll: true });
+      form.classList.add("highlight");
+      setTimeout(() => form.classList.remove("highlight"), 1600);
+    };
+
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const startY = window.scrollY;
+    // scrollend fires when a smooth scroll finishes; the timeout covers
+    // browsers without it and the case where nothing needed to scroll.
+    window.addEventListener("scrollend", highlight, { once: true });
+    form.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "center" });
+    setTimeout(() => {
+      if (window.scrollY === startY) highlight();
+    }, 80);
+    setTimeout(highlight, 900);
+  });
+</script>
 <%- include("partials/foot") %>

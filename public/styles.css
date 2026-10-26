@@ -44,8 +44,10 @@
   color-scheme: light;
 }
 
+/* Dark tokens: follow the system unless the viewer picked light, or force
+   dark when they picked it (data-theme on <html>, set by theme.js). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0b1a17;
     --surface: #11241f;
     --surface-sunk: #0e1f1b;
@@ -84,10 +86,53 @@
   }
 }
 
+:root[data-theme="dark"] {
+  --bg: #0b1a17;
+  --surface: #11241f;
+  --surface-sunk: #0e1f1b;
+  --text: #e3f1ec;
+  --muted: #9db3ac;
+  --faint: #6f877f;
+  --border: #1f3a33;
+  --border-strong: #2d5048;
+
+  --accent: #5dcaa5;
+  --accent-hover: #7fd8b9;
+  --on-accent: #04342c;
+  --accent-soft: #0f3a30;
+  --accent-text: #9fe1cb;
+
+  --danger: #e24b4a;
+  --danger-hover: #f06362;
+  --on-danger: #2a0606;
+  --danger-text: #f7a1a0;
+
+  --neutral-bg: #232b29;
+  --neutral-text: #d3d1c7;
+  --progress-bg: #0f2f52;
+  --progress-text: #b5d4f4;
+  --progress-solid: #85b7eb;
+  --success-bg: #22380f;
+  --success-text: #c0dd97;
+  --success-solid: #97c459;
+  --attention-bg: #3d2a0c;
+  --attention-text: #fac775;
+  --attention-solid: #ef9f27;
+  --blocked-bg: #4a1818;
+  --blocked-text: #f7c1c1;
+  --blocked-solid: #f09595;
+  color-scheme: dark;
+}
+
 * { box-sizing: border-box; }
+
+/* The canvas color lives on <html> so it repaints the whole window as soon
+   as the theme changes (body-only backgrounds can lag until a reload). */
+html { min-height: 100%; background: var(--bg); }
 
 body {
   margin: 0;
+  min-height: 100vh;
   background: var(--bg);
   color: var(--text);
   font: 15px/1.55 var(--font);
@@ -129,6 +174,12 @@ p { margin: 0.25rem 0; }
 }
 .brand-name { font-weight: 600; display: block; }
 .brand-sub { color: var(--muted); font-size: 0.8rem; display: block; }
+.topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.theme-switch { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--surface-sunk); border: 1px solid var(--border); }
+.theme-switch button { padding: 0.3rem 0.55rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-weight: 500; font-size: 0.8rem; }
+.theme-switch button:hover { background: var(--accent-soft); color: var(--accent-text); }
+.theme-switch button[aria-pressed="true"] { background: var(--surface); color: var(--accent-text); box-shadow: 0 0 0 1px var(--border); }
+.theme-switch .label { margin-left: 0.25rem; }
 .topbar-meta { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); font-size: 0.85rem; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
@@ -145,6 +196,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
 .card-head h2 { display: flex; align-items: center; gap: 0.45rem; }
 .card-head h2 .ti { color: var(--accent-text); font-size: 1.15rem; }
 .section-gap { margin-top: 1rem; }
+/* "New lead" highlight: a plain class toggle (not an animation) so it still
+   shows when the viewer prefers reduced motion; only the fade is a transition. */
+#new-lead { scroll-margin-top: 16px; transition: box-shadow 450ms ease, border-color 450ms ease; }
+#new-lead.highlight { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 6px var(--accent); }
 
 /* Buttons */
 button, .button {
@@ -433,6 +488,7 @@ details.transcript summary { cursor: pointer; color: var(--accent-text); font-we
   .details dd { margin-bottom: 0.35rem; }
   .call-stage { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .brand-sub { display: none; }
+  .theme-switch .label { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
