@@ -50,6 +50,10 @@ function setUpCallWidget(root) {
   const errorLine = root.querySelector("[data-call-error]");
   const note = root.querySelector("[data-call-note]");
   const { createUrl, leadUrl, agentId } = root.dataset;
+  const agentName = root.dataset.agentName || "The agent";
+  // Lead calls refresh once the lead leaves this status; the mock insurer
+  // test call has no lead.
+  const waitStatus = root.dataset.waitStatus || "INTAKE_CALLING";
 
   const client = new RetellClient({
     key: "unused", // our backend holds the real key
@@ -136,12 +140,12 @@ function setUpCallWidget(root) {
         onStatus: (status) => {
           if (status === "live") {
             reachedLive = true;
-            speaker.textContent = "Say hello. Alex is listening.";
+            speaker.textContent = `Go ahead, ${agentName} is listening.`;
           }
           setState(status);
         },
         onAgentStartTalking: () => {
-          speaker.textContent = "Alex is speaking…";
+          speaker.textContent = `${agentName} is speaking…`;
         },
         onAgentStopTalking: () => {
           speaker.textContent = "Your turn.";
@@ -152,9 +156,14 @@ function setUpCallWidget(root) {
           bars.forEach((bar) => (bar.style.height = "4px"));
           if (reachedLive) {
             setState("ended");
-            speaker.textContent = "Thanks. Alex is writing up the call.";
+            if (!leadUrl) {
+              speaker.textContent = "Call ended. Refreshing to show any lookups…";
+              setTimeout(() => window.location.reload(), 2500);
+              return;
+            }
+            speaker.textContent = `Thanks. ${agentName}'s call is being analyzed.`;
             note.hidden = false;
-            waitForStatusChange(leadUrl, "INTAKE_CALLING", note);
+            waitForStatusChange(leadUrl, waitStatus, note);
             return;
           }
           // Never connected. If the call was created, tell our backend so
@@ -162,7 +171,7 @@ function setUpCallWidget(root) {
           setState("failed");
           speaker.textContent = "The call didn't connect. This page will refresh.";
           const callId = call?.callId;
-          if (!callId) {
+          if (!callId || !leadUrl) {
             // Not created: the backend already moved the lead back.
             setTimeout(() => window.location.reload(), 2500);
             return;

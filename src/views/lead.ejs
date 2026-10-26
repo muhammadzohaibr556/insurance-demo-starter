@@ -22,6 +22,7 @@
     ["priorAuthRequired", "Prior authorization", (v) => (v ? "Required" : "Not required")],
   ];
   const missing = eligibility ? JSON.parse(eligibility.missingFields) : [];
+  const filledByCall = eligibility?.adapter === "agent2" ? (JSON.parse(eligibility.rawResponse).filledByCall ?? []) : [];
   const coverageTone = { active: "tone-success", inactive: "tone-blocked", not_found: "tone-blocked", unknown: "tone-attention" };
   const coverageLabel = { active: "Active", inactive: "Inactive", not_found: "Not found", unknown: "Unclear" };
 %>
@@ -56,41 +57,22 @@
 <div class="layout">
   <div class="stack">
     <% if (needsIntakeCall && callMode === "web") { %>
-      <section class="card call-panel"
-               data-web-call
-               data-create-url="/leads/<%= lead.id %>/web-call"
-               data-lead-url="/leads/<%= lead.id %>"
-               data-agent-id="<%= agent1Id %>">
-        <div class="card-head">
-          <div class="agent">
-            <span class="avatar">A</span>
-            <div><strong>Alex</strong><span>Agent 1 · patient intake</span></div>
-          </div>
-          <% if (lead.status === "INTAKE_FAILED") { %><span class="pill tone-attention">Try again</span><% } %>
-        </div>
-        <div class="call-stage">
-          <button type="button" class="call-button" data-call-button data-mode="start" aria-label="Start call">
-            <i class="ti ti-phone" aria-hidden="true"></i>
-          </button>
-          <div>
-            <div class="call-status">
-              <span class="call-state" data-call-state>Start call</span>
-              <span class="call-timer" data-call-timer hidden>0:00</span>
-            </div>
-            <div class="meter" data-meter aria-hidden="true">
-              <% for (let i = 0; i < 18; i++) { %><span></span><% } %>
-            </div>
-            <div class="speaker" data-speaker>You play <%= lead.firstName %>. Allow the microphone when asked.</div>
-          </div>
-        </div>
-        <ul class="script">
-          <li><i class="ti ti-message-circle" aria-hidden="true"></i><span>Speak first (“Hello?”), then agree to share your insurance details.</span></li>
-          <li><i class="ti ti-id" aria-hidden="true"></i><span>Give a seeded member ID and its date of birth, for example <code>DHI100000001</code>, April 12, 1990.</span></li>
-          <li><i class="ti ti-phone-off" aria-hidden="true"></i><span>Hang up when Alex wraps up. The results appear here a few seconds later.</span></li>
-        </ul>
-        <p class="notice error" data-call-error hidden></p>
-        <p class="notice info" data-call-note hidden></p>
-      </section>
+      <%- include("partials/callWidget", {
+        agentName: "Alex",
+        agentRole: "Agent 1 · patient intake",
+        createUrl: "/leads/" + lead.id + "/web-call",
+        leadUrl: "/leads/" + lead.id,
+        waitStatus: "INTAKE_CALLING",
+        agentId: agent1Id,
+        badge: lead.status === "INTAKE_FAILED" ? "Try again" : null,
+        speakerHint: "You play " + lead.firstName + ". Allow the microphone when asked.",
+        tips: [
+          { icon: "ti-message-circle", html: "Speak first (“Hello?”), then agree to share your insurance details." },
+          { icon: "ti-building-hospital", html: "Name the insurer first: <strong>Demo Health Insurance</strong>." },
+          { icon: "ti-id", html: "Then give a seeded member ID and <em>its</em> date of birth, for example <code>DHI100000001</code>, April 12, 1990." },
+          { icon: "ti-phone-off", html: "Hang up when Alex wraps up. The results appear here a few seconds later." },
+        ],
+      }) %>
     <% } else if (needsIntakeCall && callMode === "phone") { %>
       <section class="card call-panel">
         <div class="agent"><span class="avatar">A</span><div><strong>Alex</strong><span>Agent 1 · patient intake</span></div></div>
@@ -135,16 +117,59 @@
     <% } else if (lead.status === "VERIFY_PENDING") { %>
       <section class="card next-step outcome tone-border-progress">
         <div class="card-head"><h2><i class="ti ti-phone-calling" aria-hidden="true"></i> Insurer call needed</h2></div>
-        <p class="muted">Coverage is active, but the electronic check didn't return everything. Agent 2 will call the insurer and ask only about:</p>
+        <p class="muted">Coverage is active, but the electronic check didn't return everything. Agent 2 calls the insurer and asks only about:</p>
         <ul class="question-list">
           <% missing.forEach((field) => { %><li><i class="ti ti-help-circle" aria-hidden="true"></i><%= display.BENEFIT_LABELS[field] ?? field %></li><% }) %>
         </ul>
-        <p class="muted small section-gap">The Agent 2 web call is added in Phase 4.</p>
+        <% if (lastVerifyFailure) { %><p class="notice error"><%= lastVerifyFailure %></p><% } %>
       </section>
+      <% if (callMode === "web") { %>
+        <%- include("partials/callWidget", {
+          agentName: "Alex",
+          agentRole: "Agent 2 · insurer verification",
+          createUrl: "/leads/" + lead.id + "/web-call",
+          leadUrl: "/leads/" + lead.id,
+          waitStatus: "VERIFY_CALLING",
+          agentId: agent2Id,
+          badge: lastVerifyFailure ? "Try again" : null,
+          speakerHint: "You play the insurance rep at " + (info?.payerName ?? "the insurer") + ".",
+          tips: [
+            { icon: "ti-message-circle", html: "Speak first, as the insurer: “Demo Health Insurance, provider services, this is Maria. How can I help?”" },
+            { icon: "ti-list-check", html: "Alex gives the clinic's NPI and the member, then asks only the questions above. Answer from the rep sheet below." },
+            { icon: "ti-hash", html: "When Alex asks, give your name and a reference number, e.g. <code>" + suggestedReference + "</code>." },
+          ],
+        }) %>
+      <% } else { %>
+        <section class="card call-panel">
+          <div class="agent"><span class="avatar">A</span><div><strong>Alex</strong><span>Agent 2 · insurer verification</span></div></div>
+          <p class="muted section-gap">Phone mode: the insurer call is placed automatically when <code>MOCK_INSURER_NUMBER</code> is set, or with <code>POST /leads/<%= lead.id %>/start</code>.</p>
+        </section>
+      <% } %>
+      <% if (repSheet) { %>
+        <section class="card rep-sheet">
+          <div class="card-head"><h2><i class="ti ti-clipboard-text" aria-hidden="true"></i> Rep sheet</h2><span class="muted small">Demo only: what the insurer knows</span></div>
+          <p class="muted small">For <%= repSheet.firstName %> <%= repSheet.lastName %>, <code><%= repSheet.memberId %></code>, born <%= repSheet.dob %>. Answer Alex's questions with these values.</p>
+          <% if (repSheet.carveOutName) { %>
+            <p class="notice info section-gap">Carve-out scenario: say that behavioral health is managed by <strong><%= repSheet.carveOutName %></strong>, phone <strong><%= repSheet.carveOutPhone %></strong>, and that you have no mental health benefits on file.</p>
+          <% } else { %>
+            <ul class="checklist">
+              <% missing.forEach((field) => { const value = repSheet[field]; const row = benefitRows.find((r) => r[0] === field); %>
+                <li><span><%= display.BENEFIT_LABELS[field] ?? field %></span><span class="val"><%= value === null || value === undefined ? "Not on file" : row ? row[2](value) : value %></span></li>
+              <% }) %>
+            </ul>
+          <% } %>
+        </section>
+      <% } %>
     <% } else if (lead.status === "VERIFIED") { %>
       <section class="card next-step outcome tone-border-success">
         <div class="outcome-head"><span class="outcome-icon success"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
-          <div><h2>Coverage verified</h2><p class="muted"><%= hadInsurerCall ? "Confirmed with the insurer by phone." : "Everything needed came back in the electronic check, so no insurer call was needed." %></p></div>
+          <div><h2>Coverage verified</h2>
+            <% if (hadInsurerCall && verifyCall) { %>
+              <p class="muted">Confirmed by phone with <%= verifyCall.repName ?? "the insurer" %><% if (verifyCall.callReference) { %>, reference <code><%= verifyCall.callReference %></code><% } %>.</p>
+            <% } else { %>
+              <p class="muted">Everything needed came back in the electronic check, so no insurer call was needed.</p>
+            <% } %>
+          </div>
         </div>
       </section>
     <% } else if (lead.status === "INACTIVE") { %>
@@ -157,6 +182,17 @@
       <section class="card next-step outcome tone-border-blocked">
         <div class="outcome-head"><span class="outcome-icon blocked"><i class="ti ti-user-question" aria-hidden="true"></i></span>
           <div><h2>Member not found</h2><p class="muted">The insurer couldn't find member <code><%= info?.memberId ?? "?" %></code> born <%= info?.dob ?? "?" %>. Check the ID and date of birth with <%= lead.firstName %>.</p></div>
+        </div>
+      </section>
+    <% } else if (lead.status === "REDIRECT") { %>
+      <section class="card next-step outcome tone-border-attention">
+        <div class="outcome-head"><span class="outcome-icon attention"><i class="ti ti-arrow-fork" aria-hidden="true"></i></span>
+          <div><h2>Benefits handled by another company</h2>
+            <p class="muted">The insurer said <%= lead.firstName %>'s behavioral health benefits are managed by
+              <strong><%= eligibility?.carveOutName ?? "another company" %></strong><% if (eligibility?.carveOutPhone) { %>, <a href="tel:<%= eligibility.carveOutPhone %>"><%= eligibility.carveOutPhone %></a><% } %>.
+              Verify the mental health benefits with them.</p>
+            <% if (verifyCall?.callReference) { %><p class="muted small">Reference <code><%= verifyCall.callReference %></code><% if (verifyCall.repName) { %> from <%= verifyCall.repName %><% } %></p><% } %>
+          </div>
         </div>
       </section>
     <% } else if (lead.status === "NEEDS_HUMAN") { %>
@@ -203,7 +239,7 @@
         <p class="muted">The eligibility check runs automatically once intake is complete. Benefits the insurer only gives by phone are marked “Ask by phone”.</p>
       <% } else { %>
         <div class="coverage-meta">
-          <span><i class="ti ti-database" aria-hidden="true"></i><%= eligibility.adapter === "mock" ? "Mock insurer" : "Stedi" %> 271</span>
+          <span><i class="ti <%= eligibility.adapter === "agent2" ? "ti-phone" : "ti-database" %>" aria-hidden="true"></i><%= eligibility.adapter === "agent2" ? "271 + insurer call" : (eligibility.adapter === "mock" ? "Mock insurer" : "Stedi") + " 271" %></span>
           <% if (eligibility.effectiveDate) { %><span><i class="ti ti-calendar-check" aria-hidden="true"></i>From <%= eligibility.effectiveDate %></span><% } %>
           <% if (eligibility.termDate) { %><span><i class="ti ti-calendar-x" aria-hidden="true"></i>Until <%= eligibility.termDate %></span><% } %>
           <span><i class="ti ti-clock" aria-hidden="true"></i>Checked <%= display.relativeTime(eligibility.createdAt) %></span>
@@ -217,7 +253,7 @@
               <% if (value === null || value === undefined) { %>
                 <span class="val <%= missing.includes(field) ? "ask" : "muted" %>"><i class="ti <%= missing.includes(field) ? "ti-phone" : "ti-minus" %>" aria-hidden="true"></i><%= missing.includes(field) ? "Ask by phone" : "Not given" %></span>
               <% } else { %>
-                <span class="val ok"><i class="ti ti-check" aria-hidden="true"></i><%= format(value) %></span>
+                <span class="val ok"><% if (filledByCall.includes(field)) { %><span class="by-phone" title="Answered on the insurer call">by phone</span><% } %><i class="ti ti-check" aria-hidden="true"></i><%= format(value) %></span>
               <% } %>
             </li>
           <% }) %>

@@ -2,12 +2,15 @@
 // configured adapter (mock or Stedi) on the insurance details Agent 1
 // collected, stores the normalized result and moves the lead to its outcome.
 
+import type { CallLauncher } from "./calls/types.js";
+import { config } from "./config.js";
 import { prisma } from "./db.js";
 import { isComplete } from "./eligibility/completeness.js";
 import type { BenefitField, EligibilityAdapter, NormalizedEligibility } from "./eligibility/types.js";
 import { HttpError } from "./httpError.js";
 import { scheduleJob } from "./jobs.js";
 import { advance, type EligibilityOutcomeStatus } from "./orchestrator.js";
+import { startVerificationCall } from "./verification.js";
 
 const FIELD_NAMES: Record<BenefitField, string> = {
   planType: "plan type",
@@ -101,13 +104,21 @@ export async function runEligibilityCheck(
 // Started right after intake completes. Runs in the background so the Retell
 // webhook that triggered it is answered within Retell's 10 s timeout (a
 // Stedi check can take longer).
-export function scheduleEligibilityCheck(leadId: string, adapter: EligibilityAdapter): void {
+// In phone mode an insurer call that is needed is placed right away (to the
+// Mock Insurer agent's number); in web mode the developer starts it.
+export function scheduleEligibilityCheck(
+  leadId: string,
+  deps: { eligibilityAdapter: EligibilityAdapter; launcher: CallLauncher },
+): void {
   scheduleJob(`eligibility:${leadId}`, 0, async () => {
     try {
-      await runEligibilityCheck(leadId, adapter);
+      const { status } = await runEligibilityCheck(leadId, deps.eligibilityAdapter);
+      if (status === "VERIFY_PENDING" && deps.launcher.mode === "phone" && config.MOCK_INSURER_NUMBER) {
+        await startVerificationCall(leadId, deps.launcher);
+      }
     } catch (error) {
-      // Already recorded on the lead's timeline by runEligibilityCheck.
-      if (!(error instanceof HttpError) || error.status >= 500) console.error(`Eligibility check for ${leadId} failed`, error);
+      // Already recorded on the lead's timeline by the step that failed.
+      if (!(error instanceof HttpError) || error.status >= 500) console.error(`Eligibility step for ${leadId} failed`, error);
     }
   });
 }

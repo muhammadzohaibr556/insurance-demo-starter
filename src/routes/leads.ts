@@ -5,7 +5,9 @@ import { prisma } from "../db.js";
 import type { EligibilityAdapter } from "../eligibility/types.js";
 import { runEligibilityCheck } from "../eligibilityStep.js";
 import { HttpError } from "../httpError.js";
-import { abandonIntakeWebCall, startIntakeCall } from "../intake.js";
+import type { LaunchedCall } from "../calls/types.js";
+import { abandonWebCall, startIntakeCall } from "../intake.js";
+import { startVerificationCall } from "../verification.js";
 import { INTAKE_CALL_NEEDED, type LeadStatus } from "../orchestrator.js";
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
@@ -76,27 +78,36 @@ export function leadsRouter(getLauncher: () => CallLauncher, getEligibilityAdapt
     res.json(await getLeadDetail(req.params.id));
   });
 
-  // Phone mode: place the Agent 1 call. Web mode uses the "Start call" button.
-  router.post("/leads/:id/start", async (req, res) => {
+  // Starts the call the lead's current step needs: Agent 1 for NEW and
+  // INTAKE_FAILED, Agent 2 for VERIFY_PENDING.
+  async function startCallForStep(leadId: string): Promise<LaunchedCall> {
+    const lead = await getLeadDetail(leadId);
     const launcher = getLauncher();
-    if (launcher.mode !== "phone") {
+    if (INTAKE_CALL_NEEDED.includes(lead.status as LeadStatus)) return startIntakeCall(lead.id, launcher);
+    if (lead.status === "VERIFY_PENDING") return startVerificationCall(lead.id, launcher);
+    throw new HttpError(409, `Lead is ${lead.status}; it does not need a call`);
+  }
+
+  // Phone mode: place the call for the current step. Web mode uses the
+  // "Start call" button.
+  router.post("/leads/:id/start", async (req, res) => {
+    if (getLauncher().mode !== "phone") {
       throw new HttpError(409, "CALL_MODE=web: start the call from the lead page");
     }
-    const launched = await startIntakeCall(req.params.id, launcher);
+    const launched = await startCallForStep(req.params.id);
     res.status(201).json({ callId: launched.callId, callType: launched.callType });
   });
 
-  // Manual retry of the current step. Only the intake step exists so far.
+  // Manual retry of the current step after a failed call (phone mode).
   router.post("/leads/:id/retry", async (req, res) => {
-    const launcher = getLauncher();
     const lead = await getLeadDetail(req.params.id);
-    if (lead.status !== "INTAKE_FAILED") {
+    if (lead.status !== "INTAKE_FAILED" && lead.status !== "VERIFY_PENDING") {
       throw new HttpError(409, `Lead is ${lead.status}; nothing to retry`);
     }
-    if (launcher.mode !== "phone") {
+    if (getLauncher().mode !== "phone") {
       throw new HttpError(409, "CALL_MODE=web: start the call again from the lead page");
     }
-    const launched = await startIntakeCall(lead.id, launcher);
+    const launched = await startCallForStep(lead.id);
     res.status(201).json({ callId: launched.callId, callType: launched.callType });
   });
 
@@ -108,11 +119,7 @@ export function leadsRouter(getLauncher: () => CallLauncher, getEligibilityAdapt
     if (launcher.mode !== "web") {
       throw new HttpError(409, "CALL_MODE=phone: calls are placed by phone");
     }
-    const lead = await getLeadDetail(req.params.id);
-    if (!INTAKE_CALL_NEEDED.includes(lead.status as LeadStatus)) {
-      throw new HttpError(409, `Lead is ${lead.status}; it does not need a call`);
-    }
-    const launched = await startIntakeCall(lead.id, launcher);
+    const launched = await startCallForStep(req.params.id);
     if (launched.callType !== "web") throw new HttpError(500, "Expected a web call");
     res.status(201).json(launched.webCall);
   });
@@ -132,7 +139,7 @@ export function leadsRouter(getLauncher: () => CallLauncher, getEligibilityAdapt
   // The browser reports a web call it created but could not join.
   router.post("/leads/:id/calls/:callId/abandon", async (req, res) => {
     const reason = abandonSchema.safeParse(req.body).data?.reason ?? "unknown";
-    await abandonIntakeWebCall(req.params.id, req.params.callId, reason);
+    await abandonWebCall(req.params.id, req.params.callId, reason);
     res.status(204).end();
   });
 

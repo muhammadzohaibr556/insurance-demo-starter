@@ -388,6 +388,10 @@ input::placeholder { color: var(--faint); }
 .question-list li { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--progress-bg); color: var(--progress-text); font-weight: 500; font-size: 0.9rem; }
 .coverage-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; color: var(--muted); font-size: 0.85rem; }
 .coverage-meta span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.by-phone { font-size: 0.7rem; font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--progress-bg); color: var(--progress-text); margin-right: 0.35rem; }
+.rep-sheet { border-style: dashed; }
+.lookup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.lookup-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--surface-sunk); }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; align-items: start; }
 

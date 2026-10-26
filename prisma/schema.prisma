@@ -65,7 +65,7 @@ model EligibilityResult {
   createdAt         DateTime @default(now())
   leadId            String
   lead              Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  adapter           String // mock | stedi
+  adapter           String // mock | stedi | agent2 (answers from the insurer call merged in)
   coverageStatus    String // active | inactive | not_found | unknown
   planType          String?
   effectiveDate     String?
@@ -81,6 +81,9 @@ model EligibilityResult {
   referralRequired  Boolean?
   visitLimit        Int?
   visitsUsed        Int?
+  // Set when the insurer says behavioral health is handled by another company.
+  carveOutName      String?
+  carveOutPhone     String?
   missingFields     String   @default("[]") // JSON string[]
   rawResponse       String   @default("{}") // JSON
 

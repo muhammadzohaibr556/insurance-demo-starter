@@ -10,6 +10,7 @@ import type { CallLauncher } from "../calls/types.js";
 import type { EligibilityAdapter } from "../eligibility/types.js";
 import { prisma } from "../db.js";
 import { handleIntakeAnalyzed, handleIntakeEnded } from "../intake.js";
+import { handleVerificationAnalyzed, handleVerificationEnded } from "../verification.js";
 import { logLeadEvent } from "../orchestrator.js";
 
 const webhookSchema = z.object({
@@ -96,6 +97,7 @@ async function handleEvent(event: string, retellCall: RetellCall, deps: WebhookD
         data: { callId: call.id },
       });
       if (call.agent === "agent1") await handleIntakeEnded(call, retellCall.disconnection_reason, launcher);
+      if (call.agent === "agent2") await handleVerificationEnded(call, retellCall.disconnection_reason);
       return;
 
     case "call_analyzed": {
@@ -113,6 +115,7 @@ async function handleEvent(event: string, retellCall: RetellCall, deps: WebhookD
           eligibilityAdapter: deps.getEligibilityAdapter(),
         });
       }
+      if (call.agent === "agent2") await handleVerificationAnalyzed(call, analysis.custom_analysis_data);
       return;
     }
 

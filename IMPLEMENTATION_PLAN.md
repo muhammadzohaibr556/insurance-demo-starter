@@ -163,6 +163,8 @@ All transitions live in `orchestrator.ts`. Webhooks and user actions only call `
 
 **Eligibility step (built in Phase 3):** when intake completes, the check runs in the background (the Retell webhook is answered first). INTAKE_DONE -> ELIGIBILITY_CHECKED claims the lead while the adapter runs, so a check never runs twice; the outcome moves it on to VERIFIED / VERIFY_PENDING / INACTIVE / MEMBER_NOT_FOUND, or NEEDS_HUMAN when the 271 leaves coverage unclear. If the check itself fails (network, payer error, no member ID), the lead goes back to INTAKE_DONE with the reason, and `POST /leads/{id}/eligibility` (the "Run eligibility check" button) runs it again. A check interrupted by a restart is reset to INTAKE_DONE at startup.
 
+**Insurer verification (built in Phase 4):** in VERIFY_PENDING the lead page starts the Agent 2 web call (`POST /leads/{id}/web-call` picks the agent from the status) with `questions_to_ask` built from the latest result's `missing_fields`; VERIFY_PENDING -> VERIFY_CALLING. A call nobody joined goes back to VERIFY_PENDING. On `call_analyzed` the rep's answers fill only the fields the 271 left empty (a new EligibilityResult with `adapter = agent2`), and the lead ends VERIFIED (nothing missing and a reference number), REDIRECT (carve-out), INACTIVE / MEMBER_NOT_FOUND (rep said so), or NEEDS_HUMAN (answers or reference missing). In phone mode with `MOCK_INSURER_NUMBER` set, the insurer call is placed automatically after the eligibility check.
+
 **Completeness rule:** a result is complete when `coverage_status == active` and every field in `REQUIRED_FIELDS[service_type]` is non-null. Start with: `plan_type, in_network, deductible_total, deductible_met, copay or coinsurance_pct, prior_auth_required`.
 
 ## 8. Retell setup

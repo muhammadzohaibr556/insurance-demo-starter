@@ -62,6 +62,34 @@
   <% } %>
 </section>
 
+<div class="layout">
+  <%- include("partials/callWidget", {
+    agentName: "Maria",
+    agentRole: "Mock insurer rep · test call",
+    createUrl: "/mock-insurer/web-call",
+    agentId: mockInsurerAgentId,
+    speakerHint: "You play the clinic calling the insurer. Maria speaks first.",
+    tips: [
+      { icon: "ti-number-1", html: "When the menu plays, say “provider”." },
+      { icon: "ti-id-badge", html: "Give any 10-digit NPI, e.g. <code>1999999984</code>." },
+      { icon: "ti-id", html: "Give a member ID and its date of birth, e.g. <code>DHI100000002</code>, September 23, 1985. Maria looks it up with <code>lookup_member</code>." },
+      { icon: "ti-hash", html: "Ask about benefits, then for a reference number. It appears under Recent lookups." },
+    ],
+  }) %>
+  <aside class="card">
+    <div class="card-head"><h2><i class="ti ti-search" aria-hidden="true"></i> Recent lookups</h2></div>
+    <% if (recentLookups.length === 0) { %>
+      <p class="muted">No lookups yet. Each time the mock insurer finds a member through <code>lookup_member</code>, its reference number shows up here.</p>
+    <% } else { %>
+      <ul class="lookup-list">
+        <% recentLookups.forEach((lookup) => { %>
+          <li><code><%= lookup.reference %></code><span class="muted small"><%= lookup.memberId %> · <%= display.relativeTime(lookup.createdAt) %></span></li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </aside>
+</div>
+
 <section class="card section-gap" id="new-lead">
   <div class="card-head"><h2><i class="ti ti-user-plus" aria-hidden="true"></i> New lead</h2></div>
   <p class="muted small">Fake patients only.<% if (callMode === "web") { %> The phone number is optional for web calls.<% } %></p>

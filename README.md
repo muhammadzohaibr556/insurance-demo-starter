@@ -14,8 +14,8 @@ No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PL
 | 1 | Mock eligibility API + adapters | Done (live Stedi check waits for a test key) |
 | 2 | Agent 1 end to end (web calls) | Done (tested live) |
 | 3 | Eligibility step in the flow | Done |
-| 4 | Mock insurer + Agent 2 | Next |
-| 5 | Dashboard polish + demo script | |
+| 4 | Mock insurer + Agent 2 | Done (live calls to test) |
+| 5 | Dashboard polish + demo script | Next |
 
 ## Requirements
 
@@ -111,16 +111,33 @@ Create a **test** API key in the Stedi portal (free; sandbox accounts can only c
 
 If the browser cannot join a call it created (microphone blocked, tab closed), the page marks the call as not joined and the lead goes back to INTAKE_FAILED, so you can start again. A lead left waiting on a call that never started has a **Mark as not joined** button.
 
+## Run an Agent 2 web call (Phase 4)
+
+A lead whose 271 left benefits out (members `DHI100000002` and `DHI100000004`) ends the eligibility check in **Insurer call needed**. Its page lists the questions Agent 2 will ask and a **rep sheet** with the answers the mock insurer has on file.
+
+1. Click **Start call** on the lead page. You play the insurance rep: speak first ("Demo Health Insurance, provider services, this is Maria").
+2. Alex gives the clinic's NPI and the member, then asks only the listed questions. Answer from the rep sheet. For the carve-out member, say behavioral health is managed by Demo Behavioral Health Partners and give their number.
+3. When asked, give your name and a reference number (the page suggests one).
+4. Hang up. After Retell's analysis the lead ends **Verified** (answers merged into the coverage checklist, marked "by phone", with your reference), **Carve-out follow-up** (company name and phone), or **Needs staff review** (answers or the reference number missing).
+
+## Test the mock insurer
+
+The **Test mock insurer** call on the leads page talks to the Mock Insurer agent (Maria) on its own. You play the clinic: say "provider", give an NPI, then a member ID and date of birth. Maria looks the member up through `POST /tools/lookup_member` and answers only from what it returns, including the benefits the 271 leaves out. Each successful lookup gets a reference number, listed under **Recent lookups**.
+
+The `lookup_member` URL in the Mock Insurer agent must be `{PUBLIC_BASE_URL}/tools/lookup_member` (update it when the ngrok URL changes).
+
 ## API
 
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/leads` | Create a lead (JSON, or the dashboard form) |
 | GET | `/leads`, `/leads/{id}` | List leads / lead detail with insurance info, calls and timeline |
-| POST | `/leads/{id}/web-call` | Web mode: create the Agent 1 web call; returns Retell's Create Web Call response (used by the browser SDK) |
+| POST | `/leads/{id}/web-call` | Web mode: create the call the lead's step needs (Agent 1, or Agent 2 in Insurer call needed); returns Retell's Create Web Call response (used by the browser SDK) |
 | POST | `/leads/{id}/calls/{callId}/abandon` | Web mode: the browser could not join this call |
 | POST | `/leads/{id}/eligibility` | Run the eligibility check by hand (it normally starts on its own after intake) |
-| POST | `/leads/{id}/start`, `/leads/{id}/retry` | Phone mode: place / retry the Agent 1 phone call |
+| POST | `/mock-insurer/web-call` | Web mode: "Test mock insurer" call (no lead) |
+| POST | `/tools/lookup_member` | Mock Insurer agent's custom function (Retell signature checked) |
+| POST | `/leads/{id}/start`, `/leads/{id}/retry` | Phone mode: place / retry the call for the current step |
 | POST | `/webhooks/retell` | Retell webhooks (signature checked) |
 | POST | `/mock-eligibility` | Mock insurer 270/271 |
 | GET | `/`, `/dashboard/leads/{id}` | Dashboard |

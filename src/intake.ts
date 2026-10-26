@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { prisma } from "./db.js";
 import type { EligibilityAdapter } from "./eligibility/types.js";
 import { scheduleEligibilityCheck } from "./eligibilityStep.js";
+import { abandonVerificationWebCall } from "./verification.js";
 import { HttpError } from "./httpError.js";
 import { scheduleJob } from "./jobs.js";
 import { advance, logLeadEvent } from "./orchestrator.js";
@@ -179,7 +180,7 @@ export async function handleIntakeAnalyzed(
   if (outcome === "intake_done") {
     const result = await advance(call.leadId, { type: "intake_completed", callId: call.id });
     // Phase 3: the eligibility check follows on its own.
-    if (result.applied) scheduleEligibilityCheck(call.leadId, deps.eligibilityAdapter);
+    if (result.applied) scheduleEligibilityCheck(call.leadId, deps);
     return;
   }
   const result = await advance(call.leadId, { type: "intake_failed", callId: call.id, reason: reason ?? outcome });
@@ -188,18 +189,22 @@ export async function handleIntakeAnalyzed(
   }
 }
 
-// The browser could not join an Agent 1 web call (microphone denied, tab
+// The browser could not join a web call it created (microphone denied, tab
 // closed, connection failed). Retell would eventually report
 // error_user_not_joined, but only through the webhook, which may be delayed
 // or not configured yet. Only applies while Retell has not reported the call
 // as started, so a call that really connected is never failed this way.
-export async function abandonIntakeWebCall(leadId: string, callId: string, reason: string): Promise<void> {
+export async function abandonWebCall(leadId: string, callId: string, reason: string): Promise<void> {
   const call = await prisma.call.findUnique({ where: { id: callId } });
-  if (!call || call.leadId !== leadId || call.agent !== "agent1" || call.callType !== "web") {
+  if (!call || call.leadId !== leadId || call.callType !== "web" || (call.agent !== "agent1" && call.agent !== "agent2")) {
     throw new HttpError(404, "Call not found for this lead");
   }
   if (call.status !== "registered") {
     throw new HttpError(409, `Call is ${call.status}; only a call that never started can be abandoned`);
+  }
+  if (call.agent === "agent2") {
+    await abandonVerificationWebCall(leadId, callId, reason);
+    return;
   }
   await prisma.call.update({ where: { id: callId }, data: { status: "abandoned", outcome: "not_connected" } });
   await advance(leadId, { type: "intake_failed", callId, reason: `Browser could not join the call: ${reason}` });

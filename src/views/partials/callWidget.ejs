@@ -1,0 +1,41 @@
+<%#
+  Web call widget (public/webCall.js). Locals:
+    agentName, agentRole, createUrl, agentId, speakerHint, tips: [{ icon, html }]
+    leadUrl, waitStatus  (lead calls: refresh when the lead leaves waitStatus)
+    badge                (optional pill, e.g. "Try again")
+  tips[].html is trusted template text, not user data.
+%>
+<section class="card call-panel"
+         data-web-call
+         data-create-url="<%= createUrl %>"
+         data-agent-id="<%= agentId %>"
+         data-agent-name="<%= agentName %>"
+         <% if (typeof leadUrl !== "undefined" && leadUrl) { %>data-lead-url="<%= leadUrl %>" data-wait-status="<%= waitStatus %>"<% } %>>
+  <div class="card-head">
+    <div class="agent">
+      <span class="avatar"><%= agentName[0] %></span>
+      <div><strong><%= agentName %></strong><span><%= agentRole %></span></div>
+    </div>
+    <% if (typeof badge !== "undefined" && badge) { %><span class="pill tone-attention"><%= badge %></span><% } %>
+  </div>
+  <div class="call-stage">
+    <button type="button" class="call-button" data-call-button data-mode="start" aria-label="Start call">
+      <i class="ti ti-phone" aria-hidden="true"></i>
+    </button>
+    <div>
+      <div class="call-status">
+        <span class="call-state" data-call-state>Start call</span>
+        <span class="call-timer" data-call-timer hidden>0:00</span>
+      </div>
+      <div class="meter" data-meter aria-hidden="true">
+        <% for (let i = 0; i < 18; i++) { %><span></span><% } %>
+      </div>
+      <div class="speaker" data-speaker><%= speakerHint %></div>
+    </div>
+  </div>
+  <ul class="script">
+    <% tips.forEach((tip) => { %><li><i class="ti <%= tip.icon %>" aria-hidden="true"></i><span><%- tip.html %></span></li><% }) %>
+  </ul>
+  <p class="notice error" data-call-error hidden></p>
+  <p class="notice info" data-call-note hidden></p>
+</section>

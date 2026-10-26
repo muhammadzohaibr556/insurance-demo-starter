@@ -33,6 +33,10 @@ export const CALL_IN_PROGRESS: readonly LeadStatus[] = ["INTAKE_CALLING", "VERIF
 export const ELIGIBILITY_OUTCOMES = ["VERIFIED", "VERIFY_PENDING", "INACTIVE", "MEMBER_NOT_FOUND", "NEEDS_HUMAN"] as const;
 export type EligibilityOutcomeStatus = (typeof ELIGIBILITY_OUTCOMES)[number];
 
+// Where an Agent 2 (insurer verification) call can end.
+export const VERIFICATION_OUTCOMES = ["VERIFIED", "REDIRECT", "INACTIVE", "MEMBER_NOT_FOUND", "NEEDS_HUMAN"] as const;
+export type VerificationOutcomeStatus = (typeof VERIFICATION_OUTCOMES)[number];
+
 export type LeadEventInput =
   | { type: "intake_call_started"; callId?: string }
   | { type: "intake_completed"; callId: string }
@@ -43,7 +47,11 @@ export type LeadEventInput =
   // The check itself failed (payer or network error): back to INTAKE_DONE so
   // it can be run again.
   | { type: "eligibility_check_failed"; reason: string }
-  | { type: "eligibility_completed"; to: EligibilityOutcomeStatus; resultId: string; reason: string };
+  | { type: "eligibility_completed"; to: EligibilityOutcomeStatus; resultId: string; reason: string }
+  | { type: "verify_call_started"; callId?: string }
+  // The Agent 2 call never connected: back to VERIFY_PENDING to try again.
+  | { type: "verify_failed"; callId?: string; reason: string }
+  | { type: "verify_completed"; to: VerificationOutcomeStatus; callId: string; resultId?: string; reason: string };
 
 const TRANSITIONS: { [K in LeadEventInput["type"]]: { from: readonly LeadStatus[]; to: LeadStatus | null } } = {
   intake_call_started: { from: INTAKE_CALL_NEEDED, to: "INTAKE_CALLING" },
@@ -53,6 +61,10 @@ const TRANSITIONS: { [K in LeadEventInput["type"]]: { from: readonly LeadStatus[
   eligibility_check_failed: { from: ["ELIGIBILITY_CHECKED"], to: "INTAKE_DONE" },
   // The target comes from the event (one of ELIGIBILITY_OUTCOMES).
   eligibility_completed: { from: ["ELIGIBILITY_CHECKED"], to: null },
+  verify_call_started: { from: ["VERIFY_PENDING"], to: "VERIFY_CALLING" },
+  verify_failed: { from: ["VERIFY_CALLING"], to: "VERIFY_PENDING" },
+  // The target comes from the event (one of VERIFICATION_OUTCOMES).
+  verify_completed: { from: ["VERIFY_CALLING"], to: null },
 };
 
 export function nextStatus(current: string, event: LeadEventInput): LeadStatus | null {
@@ -60,6 +72,9 @@ export function nextStatus(current: string, event: LeadEventInput): LeadStatus |
   if (!(transition.from as readonly string[]).includes(current)) return null;
   if (event.type === "eligibility_completed") {
     return (ELIGIBILITY_OUTCOMES as readonly string[]).includes(event.to) ? event.to : null;
+  }
+  if (event.type === "verify_completed") {
+    return (VERIFICATION_OUTCOMES as readonly string[]).includes(event.to) ? event.to : null;
   }
   return transition.to;
 }
