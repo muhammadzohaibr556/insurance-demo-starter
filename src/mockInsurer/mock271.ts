@@ -52,18 +52,27 @@ export function buildMock271(member: MockMember | null, request: MockEligibility
     provider: { npi: request.provider.npi, name: request.provider.name },
   };
 
+  // Like real payers: AAA 75 for an unknown member, AAA 71 when the member
+  // exists but the date of birth does not match.
   if (!member || member.dob !== request.subscriber.dateOfBirth) {
     return {
       ...envelope,
       subscriber: { memberId: request.subscriber.memberId },
       plans: [],
       errors: [
-        {
-          code: "75",
-          description: "Subscriber/Insured Not Found",
-          followupAction: "Please Correct and Resubmit",
-          location: "SUBSCRIBER",
-        },
+        member
+          ? {
+              code: "71",
+              description: "Patient Birth Date Does Not Match That for the Patient on the Database",
+              followupAction: "Please Correct and Resubmit",
+              location: "SUBSCRIBER",
+            }
+          : {
+              code: "75",
+              description: "Subscriber/Insured Not Found",
+              followupAction: "Please Correct and Resubmit",
+              location: "SUBSCRIBER",
+            },
       ],
     };
   }

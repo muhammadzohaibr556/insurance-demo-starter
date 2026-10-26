@@ -6,9 +6,35 @@ import { CALL_IN_PROGRESS, INTAKE_CALL_NEEDED, type LeadStatus } from "../orches
 import * as display from "../statusDisplay.js";
 import { LEAD_VIEWS, statusesForView, type LeadView } from "../statusDisplay.js";
 import { getLeadDetail } from "./leads.js";
+import { NOT_FOUND_MEMBER_ID } from "../mockInsurer/constants.js";
 import { newCallReference } from "../mockInsurer/lookupMember.js";
 
 const isLeadView = (value: unknown): value is LeadView => typeof value === "string" && value in LEAD_VIEWS;
+
+// What each mock scenario leads to, for the demo cheat sheet.
+const SCENARIO_OUTCOMES: Record<string, string> = {
+  fully_covered: "Verified, no insurer call",
+  missing_mental_health_benefits: "Insurer call needed, then Verified",
+  inactive: "Coverage inactive",
+  carve_out: "Insurer call needed, then Carve-out follow-up",
+  dependent_covered: "Verified, no insurer call",
+};
+
+async function demoMembers() {
+  const members = await prisma.mockMember.findMany({ orderBy: { memberId: "asc" } });
+  const spoken = (dob: string) =>
+    new Date(`${dob}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+  return [
+    ...members.map((m) => ({
+      memberId: m.memberId,
+      name: `${m.firstName} ${m.lastName}`,
+      dob: m.dob,
+      spokenDob: spoken(m.dob),
+      expected: SCENARIO_OUTCOMES[m.scenario] ?? m.scenario,
+    })),
+    { memberId: NOT_FOUND_MEMBER_ID, name: null, dob: "", spokenDob: "Any", expected: "Member not found" },
+  ];
+}
 
 export function dashboardRouter(getLauncher: () => CallLauncher): Router {
   const router = Router();
@@ -29,7 +55,10 @@ export function dashboardRouter(getLauncher: () => CallLauncher): Router {
         where: statuses ? { status: { in: statuses } } : undefined,
         orderBy: { updatedAt: "desc" },
         take: 200,
-        include: { calls: { orderBy: { createdAt: "desc" }, take: 1, select: { outcome: true } } },
+        include: {
+          calls: { orderBy: { createdAt: "desc" }, take: 1, select: { outcome: true } },
+          _count: { select: { calls: { where: { agent: "agent2" } } } },
+        },
       }),
       prisma.lead.groupBy({ by: ["status"], _count: { _all: true } }),
     ]);
@@ -81,6 +110,7 @@ export function dashboardRouter(getLauncher: () => CallLauncher): Router {
       lastVerifyFailure: status === "VERIFY_PENDING" ? lastFailure("verify_failed") : undefined,
       repSheet,
       suggestedReference: newCallReference(),
+      demoMembers: INTAKE_CALL_NEEDED.includes(status) ? await demoMembers() : [],
     });
   });
 

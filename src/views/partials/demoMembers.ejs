@@ -1,0 +1,21 @@
+<%#
+  Demo cheat sheet: the mock insurer's members and what each one leads to.
+  Locals: demoMembers ({ memberId, name, dob, spokenDob, expected }[])
+%>
+<details class="card demo-members">
+  <summary><i class="ti ti-list-details" aria-hidden="true"></i> Demo members <span class="muted small">say an ID and <em>its</em> date of birth</span></summary>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Member ID</th><th>Date of birth</th><th>Leads to</th></tr></thead>
+      <tbody>
+        <% demoMembers.forEach((member) => { %>
+          <tr>
+            <td><code><%= member.memberId %></code><% if (member.name) { %><span class="muted small block"><%= member.name %></span><% } %></td>
+            <td><%= member.spokenDob %></td>
+            <td><%= member.expected %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</details>

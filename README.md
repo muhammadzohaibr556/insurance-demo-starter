@@ -4,7 +4,7 @@ A demo of US patient intake and insurance verification for a clinic. A Retell AI
 
 Calls are **Retell web calls** by default: you start each call from the dashboard and talk to the agent through your browser microphone, playing the patient (Agent 1) or the insurance rep (Agent 2). No phone numbers are needed. Real phone calls are an optional add-on (`CALL_MODE=phone`, see [Optional: real phone calls](#optional-real-phone-calls)).
 
-No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the full brief and build phases.
+No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for the full brief and build phases, and [DEMO.md](DEMO.md) for the step-by-step script to run all five scenarios live.
 
 ## Status
 
@@ -14,8 +14,8 @@ No real patient data. Everything runs with fake patients. See [IMPLEMENTATION_PL
 | 1 | Mock eligibility API + adapters | Done (live Stedi check waits for a test key) |
 | 2 | Agent 1 end to end (web calls) | Done (tested live) |
 | 3 | Eligibility step in the flow | Done |
-| 4 | Mock insurer + Agent 2 | Done (live calls to test) |
-| 5 | Dashboard polish + demo script | Next |
+| 4 | Mock insurer + Agent 2 | Done (tested live) |
+| 5 | Dashboard polish + demo script | Done, see [DEMO.md](DEMO.md) |
 
 ## Requirements
 
@@ -135,6 +135,7 @@ The `lookup_member` URL in the Mock Insurer agent must be `{PUBLIC_BASE_URL}/too
 | POST | `/leads/{id}/web-call` | Web mode: create the call the lead's step needs (Agent 1, or Agent 2 in Insurer call needed); returns Retell's Create Web Call response (used by the browser SDK) |
 | POST | `/leads/{id}/calls/{callId}/abandon` | Web mode: the browser could not join this call |
 | POST | `/leads/{id}/eligibility` | Run the eligibility check by hand (it normally starts on its own after intake) |
+| POST | `/leads/{id}/insurance` | Correct the member ID / date of birth (after "member not found") and re-run the check |
 | POST | `/mock-insurer/web-call` | Web mode: "Test mock insurer" call (no lead) |
 | POST | `/tools/lookup_member` | Mock Insurer agent's custom function (Retell signature checked) |
 | POST | `/leads/{id}/start`, `/leads/{id}/retry` | Phone mode: place / retry the call for the current step |

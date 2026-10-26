@@ -3,10 +3,10 @@ import { z } from "zod";
 import type { CallLauncher } from "../calls/types.js";
 import { prisma } from "../db.js";
 import type { EligibilityAdapter } from "../eligibility/types.js";
-import { runEligibilityCheck } from "../eligibilityStep.js";
+import { correctInsuranceAndRecheck, runEligibilityCheck } from "../eligibilityStep.js";
 import { HttpError } from "../httpError.js";
 import type { LaunchedCall } from "../calls/types.js";
-import { abandonWebCall, startIntakeCall } from "../intake.js";
+import { abandonWebCall, normalizeDate, normalizeMemberId, startIntakeCall } from "../intake.js";
 import { startVerificationCall } from "../verification.js";
 import { INTAKE_CALL_NEEDED, type LeadStatus } from "../orchestrator.js";
 
@@ -29,6 +29,21 @@ export const createLeadSchema = z.object({
 });
 
 const abandonSchema = z.object({ reason: z.string().trim().min(1).max(200) });
+
+// Staff-corrected insurance details. Dates as typed or from <input type=date>.
+const correctionSchema = z.object({
+  memberId: z
+    .string()
+    .trim()
+    .min(1, "is required")
+    .transform((value) => normalizeMemberId(value).replace(/-/g, "")),
+  dob: z
+    .string()
+    .trim()
+    .min(1, "is required")
+    .transform((value) => normalizeDate(value))
+    .refine((value) => /^\d{4}-\d{2}-\d{2}$/.test(value), "must be a date such as 1985-09-23"),
+});
 
 const leadDetailInclude = {
   insuranceInfo: true,
@@ -129,6 +144,24 @@ export function leadsRouter(getLauncher: () => CallLauncher, getEligibilityAdapt
   // its own when intake completes.
   router.post("/leads/:id/eligibility", async (req, res) => {
     const outcome = await runEligibilityCheck(req.params.id, getEligibilityAdapter());
+    if (wantsHtml(req.headers["content-type"])) {
+      res.redirect(303, `/dashboard/leads/${req.params.id}`);
+      return;
+    }
+    res.status(201).json(outcome);
+  });
+
+  // Corrects the member ID / date of birth and runs the check again.
+  router.post("/leads/:id/insurance", async (req, res) => {
+    const parsed = correctionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        message: "Invalid insurance details",
+        issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+      });
+      return;
+    }
+    const outcome = await correctInsuranceAndRecheck(req.params.id, parsed.data, getEligibilityAdapter());
     if (wantsHtml(req.headers["content-type"])) {
       res.redirect(303, `/dashboard/leads/${req.params.id}`);
       return;

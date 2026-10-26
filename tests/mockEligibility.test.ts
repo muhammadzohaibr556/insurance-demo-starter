@@ -136,6 +136,9 @@ describe("MockAdapter + mock 271, per scenario", () => {
   it("not found: a known member ID with the wrong date of birth", async () => {
     const result = await adapter.check({ ...requestFor("fully_covered"), dateOfBirth: "1991-01-01" });
     expect(result.coverageStatus).toBe("not_found");
+    expect(result.errors).toEqual([
+      { code: "71", description: "Patient Birth Date Does Not Match That for the Patient on the Database" },
+    ]);
   });
 
   it("sends the clinic as provider and asks for mental health benefits", async () => {

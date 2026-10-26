@@ -1,0 +1,10 @@
+<%# Correct the member ID / date of birth and re-run the check. Locals: info, leadId %>
+<form method="post" action="/leads/<%= leadId %>/insurance" class="correct-form">
+  <label>Member ID
+    <input name="memberId" required autocomplete="off" value="<%= info?.memberId ?? "" %>" placeholder="DHI100000002">
+  </label>
+  <label>Date of birth
+    <input name="dob" type="date" required value="<%= /^\d{4}-\d{2}-\d{2}$/.test(info?.dob ?? "") ? info.dob : "" %>">
+  </label>
+  <div class="form-actions"><button type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> Update and re-check</button></div>
+</form>

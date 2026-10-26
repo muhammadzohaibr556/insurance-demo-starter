@@ -6,7 +6,7 @@
 import type { MockMemberCreateInput } from "../src/generated/prisma/models.js";
 
 export const MOCK_PAYER_NAME = "Demo Health Insurance";
-export const NOT_FOUND_MEMBER_ID = "DHI999999999";
+export { NOT_FOUND_MEMBER_ID } from "../src/mockInsurer/constants.js";
 
 // Mental health benefit fields the payer only gives out by phone in the
 // "missing benefits" and "carve-out" scenarios.

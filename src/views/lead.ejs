@@ -23,6 +23,7 @@
   ];
   const missing = eligibility ? JSON.parse(eligibility.missingFields) : [];
   const filledByCall = eligibility?.adapter === "agent2" ? (JSON.parse(eligibility.rawResponse).filledByCall ?? []) : [];
+  const payerErrorCodes = eligibility ? (JSON.parse(eligibility.rawResponse).errors ?? []).map((e) => e.code) : [];
   const coverageTone = { active: "tone-success", inactive: "tone-blocked", not_found: "tone-blocked", unknown: "tone-attention" };
   const coverageLabel = { active: "Active", inactive: "Inactive", not_found: "Not found", unknown: "Unclear" };
 %>
@@ -73,6 +74,7 @@
           { icon: "ti-phone-off", html: "Hang up when Alex wraps up. The results appear here a few seconds later." },
         ],
       }) %>
+      <%- include("partials/demoMembers", { demoMembers }) %>
     <% } else if (needsIntakeCall && callMode === "phone") { %>
       <section class="card call-panel">
         <div class="agent"><span class="avatar">A</span><div><strong>Alex</strong><span>Agent 1 · patient intake</span></div></div>
@@ -100,9 +102,14 @@
           <p class="notice error"><%= lastCheckFailure %></p>
         <% } %>
         <p class="muted">Checks <%= info?.payerName ?? "the insurer" %> for active coverage and outpatient mental health benefits, using the member ID and date of birth from the intake call. It starts on its own after intake; run it here if it didn't or if it failed.</p>
-        <form method="post" action="/leads/<%= lead.id %>/eligibility" class="section-gap">
-          <button type="submit"><i class="ti ti-shield-check" aria-hidden="true"></i> Run eligibility check</button>
-        </form>
+        <% if (info?.memberId && info?.dob) { %>
+          <form method="post" action="/leads/<%= lead.id %>/eligibility" class="section-gap">
+            <button type="submit"><i class="ti ti-shield-check" aria-hidden="true"></i> Run eligibility check</button>
+          </form>
+        <% } else { %>
+          <p class="notice info section-gap">The intake call didn't collect both the member ID and date of birth. Enter them to run the check.</p>
+          <%- include("partials/correctInsurance", { info, leadId: lead.id }) %>
+        <% } %>
       </section>
     <% } else if (lead.status === "ELIGIBILITY_CHECKED") { %>
       <section class="card next-step" data-poll-status data-lead-url="/leads/<%= lead.id %>" data-status="ELIGIBILITY_CHECKED">
@@ -171,6 +178,29 @@
             <% } %>
           </div>
         </div>
+        <% if (eligibility) { const money = (v) => "$" + Number(v).toLocaleString(); %>
+          <ul class="summary-list">
+            <li><i class="ti ti-receipt" aria-hidden="true"></i><span>
+              <% if (eligibility.copay !== null) { %><strong><%= money(eligibility.copay) %> copay</strong> per visit<% if (eligibility.coinsurancePct) { %>, plus <%= eligibility.coinsurancePct %>% coinsurance<% } %>
+              <% } else if (eligibility.coinsurancePct !== null) { %><strong><%= eligibility.coinsurancePct %>% coinsurance</strong> per visit
+              <% } else { %>Cost per visit not on file<% } %>
+            </span></li>
+            <% if (eligibility.deductibleTotal !== null) { const left = eligibility.deductibleMet !== null ? Math.max(0, eligibility.deductibleTotal - eligibility.deductibleMet) : null; %>
+              <li><i class="ti ti-pig-money" aria-hidden="true"></i><span>
+                <% if (left === 0) { %>Deductible <strong>met</strong> for this year (<%= money(eligibility.deductibleTotal) %>)
+                <% } else if (left !== null) { %><strong><%= money(left) %> deductible left</strong> of <%= money(eligibility.deductibleTotal) %>
+                <% } else { %>Deductible <%= money(eligibility.deductibleTotal) %><% } %>
+              </span></li>
+            <% } %>
+            <% if (eligibility.oopMaxTotal !== null && eligibility.oopMaxMet !== null) { %>
+              <li><i class="ti ti-shield-half" aria-hidden="true"></i><span><%= money(Math.max(0, eligibility.oopMaxTotal - eligibility.oopMaxMet)) %> left before the out-of-pocket max (<%= money(eligibility.oopMaxTotal) %>)</span></li>
+            <% } %>
+            <li><i class="ti ti-file-certificate" aria-hidden="true"></i><span>Prior authorization <strong><%= eligibility.priorAuthRequired ? "required" : "not required" %></strong><% if (eligibility.referralRequired) { %>; referral required<% } %></span></li>
+            <% if (eligibility.visitLimit !== null) { %>
+              <li><i class="ti ti-calendar-stats" aria-hidden="true"></i><span><%= eligibility.visitLimit - (eligibility.visitsUsed ?? 0) %> of <%= eligibility.visitLimit %> visits left this year</span></li>
+            <% } %>
+          </ul>
+        <% } %>
       </section>
     <% } else if (lead.status === "INACTIVE") { %>
       <section class="card next-step outcome tone-border-blocked">
@@ -181,8 +211,17 @@
     <% } else if (lead.status === "MEMBER_NOT_FOUND") { %>
       <section class="card next-step outcome tone-border-blocked">
         <div class="outcome-head"><span class="outcome-icon blocked"><i class="ti ti-user-question" aria-hidden="true"></i></span>
-          <div><h2>Member not found</h2><p class="muted">The insurer couldn't find member <code><%= info?.memberId ?? "?" %></code> born <%= info?.dob ?? "?" %>. Check the ID and date of birth with <%= lead.firstName %>.</p></div>
+          <div>
+            <% if (payerErrorCodes.includes("71")) { %>
+              <h2>Date of birth doesn't match</h2>
+              <p class="muted">The insurer has member <code><%= info?.memberId ?? "?" %></code> on file, but not with date of birth <%= info?.dob ?? "?" %>. Confirm the date of birth with <%= lead.firstName %>.</p>
+            <% } else { %>
+              <h2>Member not found</h2>
+              <p class="muted">The insurer couldn't find member <code><%= info?.memberId ?? "?" %></code> born <%= info?.dob ?? "?" %>. Check the ID and date of birth with <%= lead.firstName %>.</p>
+            <% } %>
+          </div>
         </div>
+        <%- include("partials/correctInsurance", { info, leadId: lead.id }) %>
       </section>
     <% } else if (lead.status === "REDIRECT") { %>
       <section class="card next-step outcome tone-border-attention">
@@ -271,7 +310,7 @@
           <div class="call-item-head">
             <span class="call-item-title"><i class="ti <%= call.callType === "web" ? "ti-world" : "ti-phone" %>" aria-hidden="true"></i><%= agentLabels[call.agent] ?? call.agent %></span>
             <% if (call.outcome) { %>
-              <span class="pill <%= call.outcome === "intake_done" ? "tone-success" : "tone-attention" %>"><%= call.outcome.replace(/_/g, " ") %></span>
+              <span class="pill <%= ["intake_done", "verified"].includes(call.outcome) ? "tone-success" : "tone-attention" %>"><%= call.outcome.replace(/_/g, " ") %></span>
             <% } else { %>
               <span class="pill tone-neutral"><%= call.status %></span>
             <% } %>

@@ -391,6 +391,15 @@ input::placeholder { color: var(--faint); }
 .by-phone { font-size: 0.7rem; font-weight: 600; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--progress-bg); color: var(--progress-text); margin-right: 0.35rem; }
 .rep-sheet { border-style: dashed; }
 .lookup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.summary-list { list-style: none; margin: 0.9rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
+.summary-list li { display: flex; align-items: flex-start; gap: 0.55rem; font-size: 0.92rem; }
+.summary-list .ti { color: var(--success-text); margin-top: 0.15rem; font-size: 1.05rem; }
+.correct-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
+.demo-members { padding: 0.8rem 1.25rem; }
+.demo-members summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-weight: 600; }
+.demo-members summary .ti { color: var(--accent-text); }
+.demo-members table { margin-top: 0.75rem; font-size: 0.88rem; }
+.block { display: block; }
 .lookup-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 0.75rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: var(--surface-sunk); }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; align-items: start; }

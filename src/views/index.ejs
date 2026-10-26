@@ -50,7 +50,7 @@
             <span><%- include("partials/status", { status: lead.status }) %></span>
             <span class="lead-progress">
               <span class="mini-steps tone-<%= shown.tone %>" aria-hidden="true">
-                <% display.journeySteps(lead.status).forEach((step) => { %><span class="<%= step.state %>"></span><% }) %>
+                <% display.journeySteps(lead.status, lead._count.calls > 0).forEach((step) => { %><span class="<%= step.state %>"></span><% }) %>
               </span>
               <span class="mini-label"><%= display.JOURNEY_STEPS[shown.step] %><%= lead.calls[0]?.outcome ? " · " + lead.calls[0].outcome.replace(/_/g, " ") : "" %></span>
             </span>

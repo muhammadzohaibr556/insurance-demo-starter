@@ -48,6 +48,9 @@ export type LeadEventInput =
   // it can be run again.
   | { type: "eligibility_check_failed"; reason: string }
   | { type: "eligibility_completed"; to: EligibilityOutcomeStatus; resultId: string; reason: string }
+  // Staff corrected the member ID or date of birth after MEMBER_NOT_FOUND:
+  // back to INTAKE_DONE so the check runs again.
+  | { type: "insurance_corrected"; reason: string }
   | { type: "verify_call_started"; callId?: string }
   // The Agent 2 call never connected: back to VERIFY_PENDING to try again.
   | { type: "verify_failed"; callId?: string; reason: string }
@@ -61,6 +64,7 @@ const TRANSITIONS: { [K in LeadEventInput["type"]]: { from: readonly LeadStatus[
   eligibility_check_failed: { from: ["ELIGIBILITY_CHECKED"], to: "INTAKE_DONE" },
   // The target comes from the event (one of ELIGIBILITY_OUTCOMES).
   eligibility_completed: { from: ["ELIGIBILITY_CHECKED"], to: null },
+  insurance_corrected: { from: ["MEMBER_NOT_FOUND"], to: "INTAKE_DONE" },
   verify_call_started: { from: ["VERIFY_PENDING"], to: "VERIFY_CALLING" },
   verify_failed: { from: ["VERIFY_CALLING"], to: "VERIFY_PENDING" },
   // The target comes from the event (one of VERIFICATION_OUTCOMES).
