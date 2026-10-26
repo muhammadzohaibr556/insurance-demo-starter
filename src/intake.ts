@@ -78,7 +78,7 @@ export async function startIntakeCall(leadId: string, launcher: CallLauncher): P
     },
   });
   await logLeadEvent(leadId, "call_created", {
-    message: `Agent 1 ${launched.callType} call created`,
+    message: `Intake ${launched.callType} call created`,
     data: { callId: launched.callId },
   });
   return launched;

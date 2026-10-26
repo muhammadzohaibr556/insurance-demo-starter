@@ -28,6 +28,7 @@ const abandonSchema = z.object({ reason: z.string().trim().min(1).max(200) });
 
 const leadDetailInclude = {
   insuranceInfo: true,
+  eligibilityResults: { orderBy: { createdAt: "desc" }, take: 1 },
   calls: { orderBy: { createdAt: "desc" } },
   events: { orderBy: { createdAt: "asc" } },
 } as const;

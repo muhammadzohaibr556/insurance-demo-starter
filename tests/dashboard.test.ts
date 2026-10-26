@@ -20,6 +20,31 @@ describe("dashboard", () => {
     expect(response.text).toContain('action="/leads"');
   });
 
+  it("shows plain-language statuses and filters leads by view", async () => {
+    const verified = await prisma.lead.create({
+      data: { firstName: "Vera", lastName: "Fied", reasonForCare: "Anxiety", status: "VERIFIED" },
+    });
+    const failed = await prisma.lead.create({
+      data: { firstName: "Fay", lastName: "Led", reasonForCare: "Anxiety", status: "INTAKE_FAILED" },
+    });
+
+    const all = await request(app).get("/");
+    expect(all.text).toContain("Intake needs retry");
+    expect(all.text).toContain("Needs attention");
+
+    const attention = await request(app).get("/?view=attention");
+    expect(attention.text).toContain(`/dashboard/leads/${failed.id}`);
+    expect(attention.text).not.toContain(`/dashboard/leads/${verified.id}`);
+
+    const verifiedView = await request(app).get("/?view=verified");
+    expect(verifiedView.text).toContain(`/dashboard/leads/${verified.id}`);
+    expect(verifiedView.text).not.toContain(`/dashboard/leads/${failed.id}`);
+  });
+
+  it("ignores an unknown filter", async () => {
+    expect((await request(app).get("/?view=bogus")).status).toBe(200);
+  });
+
   it("shows the Start call widget for a NEW lead", async () => {
     const lead = await prisma.lead.create({ data: { firstName: "Casey", lastName: "Johnson", reasonForCare: "Anxiety" } });
     const response = await request(app).get(`/dashboard/leads/${lead.id}`);

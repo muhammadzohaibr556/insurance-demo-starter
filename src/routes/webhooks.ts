@@ -83,13 +83,13 @@ async function handleEvent(event: string, retellCall: RetellCall, launcher: Call
           startedAt: timestamp(retellCall.start_timestamp) ?? new Date(),
         },
       });
-      await logLeadEvent(call.leadId, "call_started", { message: `${call.agent} call started`, data: { callId: call.id } });
+      await logLeadEvent(call.leadId, "call_started", { message: `${callName(call.agent)} connected`, data: { callId: call.id } });
       return;
 
     case "call_ended":
       await prisma.call.update({ where: { id: call.id }, data: endedFields(retellCall) });
       await logLeadEvent(call.leadId, "call_ended", {
-        message: `${call.agent} call ended (${retellCall.disconnection_reason ?? "unknown reason"})`,
+        message: `${callName(call.agent)} ended (${disconnectionText(retellCall.disconnection_reason)})`,
         data: { callId: call.id },
       });
       if (call.agent === "agent1") await handleIntakeEnded(call, retellCall.disconnection_reason, launcher);
@@ -103,7 +103,7 @@ async function handleEvent(event: string, retellCall: RetellCall, launcher: Call
         where: { id: call.id },
         data: { ...endedFields(retellCall), analysis: JSON.stringify(analysis) },
       });
-      await logLeadEvent(call.leadId, "call_analyzed", { message: `${call.agent} call analyzed`, data: { callId: call.id } });
+      await logLeadEvent(call.leadId, "call_analyzed", { message: `${callName(call.agent)} analyzed`, data: { callId: call.id } });
       if (call.agent === "agent1") await handleIntakeAnalyzed(call, analysis.custom_analysis_data, launcher);
       return;
     }
@@ -111,6 +111,25 @@ async function handleEvent(event: string, retellCall: RetellCall, launcher: Call
     default:
       return;
   }
+}
+
+const CALL_NAMES: Record<string, string> = { agent1: "Intake call", agent2: "Insurer call" };
+
+function callName(agent: string): string {
+  return CALL_NAMES[agent] ?? `${agent} call`;
+}
+
+const DISCONNECTION_WORDS: Record<string, string> = {
+  agent_hangup: "Alex hung up",
+  user_hangup: "caller hung up",
+  error_user_not_joined: "nobody joined",
+  inactivity: "no one spoke",
+  max_duration_reached: "time limit reached",
+};
+
+function disconnectionText(reason: string | undefined): string {
+  if (!reason) return "unknown reason";
+  return DISCONNECTION_WORDS[reason] ?? reason.replace(/_/g, " ");
 }
 
 function endedFields(retellCall: RetellCall) {

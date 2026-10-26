@@ -3,8 +3,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { prisma } from "../src/db.js";
 
-// Uses test.db, pushed and seeded by tests/globalSetup.ts.
-const app = createApp();
+// Uses test.db, pushed and seeded by tests/globalSetup.ts. Basic auth is off
+// regardless of DASHBOARD_USER/PASSWORD in .env.
+const app = createApp({ dashboardAuth: null });
 
 afterAll(async () => {
   await prisma.$disconnect();

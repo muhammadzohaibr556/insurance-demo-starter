@@ -12,9 +12,11 @@ const POLL_MS = 3000;
 const WEBHOOK_HINT_MS = 90_000;
 
 const STATE_LABELS = {
+  idle: "Start call",
   connecting: "Connecting…",
-  live: "Live: talk now",
+  live: "Live",
   ended: "Call ended",
+  failed: "Call didn't start",
 };
 
 const widget = document.querySelector("[data-web-call]");
@@ -35,23 +37,13 @@ if (pollSection) {
   });
 }
 
-async function abandonCall(leadUrl, callId, reason) {
-  try {
-    await fetch(`${leadUrl}/calls/${encodeURIComponent(callId)}/abandon`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason.slice(0, 200) }),
-      credentials: "same-origin",
-    });
-  } catch {
-    // The webhook will still settle it eventually.
-  }
-}
-
 function setUpCallWidget(root) {
-  const startButton = root.querySelector("[data-start]");
-  const hangupButton = root.querySelector("[data-hangup]");
+  const button = root.querySelector("[data-call-button]");
   const stateLabel = root.querySelector("[data-call-state]");
+  const timer = root.querySelector("[data-call-timer]");
+  const meter = root.querySelector("[data-meter]");
+  const bars = [...meter.querySelectorAll("span")];
+  const speaker = root.querySelector("[data-speaker]");
   const errorLine = root.querySelector("[data-call-error]");
   const note = root.querySelector("[data-call-note]");
   const { createUrl, leadUrl, agentId } = root.dataset;
@@ -77,13 +69,48 @@ function setUpCallWidget(root) {
   let call = null;
   let reachedLive = false;
   let lastError = "";
+  let timerHandle = null;
+  const levels = new Array(bars.length).fill(0);
 
   const setState = (state) => {
     stateLabel.textContent = STATE_LABELS[state] ?? state;
-    stateLabel.dataset.state = state;
     const active = state === "connecting" || state === "live";
-    startButton.disabled = active || state === "ended";
-    hangupButton.disabled = !active;
+    button.dataset.mode = active ? "hangup" : "start";
+    button.setAttribute("aria-label", active ? "Hang up" : "Start call");
+    button.innerHTML = `<i class="ti ${active ? "ti-phone-off" : "ti-phone"}" aria-hidden="true"></i>`;
+    button.disabled = state === "ended" || state === "failed";
+    meter.classList.toggle("active", state === "live");
+    if (state === "live") startTimer();
+    if (!active) stopTimer();
+  };
+
+  const startTimer = () => {
+    if (timerHandle) return;
+    const startedAt = Date.now();
+    timer.hidden = false;
+    const tick = () => {
+      const seconds = Math.floor((Date.now() - startedAt) / 1000);
+      timer.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    };
+    tick();
+    timerHandle = setInterval(tick, 1000);
+  };
+
+  const stopTimer = () => {
+    clearInterval(timerHandle);
+    timerHandle = null;
+  };
+
+  // Scrolling volume meter from the SDK's analyser samples.
+  const showLevel = (samples) => {
+    let sum = 0;
+    for (const sample of samples) sum += sample * sample;
+    const rms = Math.sqrt(sum / Math.max(samples.length, 1));
+    levels.shift();
+    levels.push(Math.min(1, rms * 4));
+    bars.forEach((bar, index) => {
+      bar.style.height = `${4 + Math.round(levels[index] * 30)}px`;
+    });
   };
 
   const showError = (message) => {
@@ -92,30 +119,45 @@ function setUpCallWidget(root) {
     errorLine.hidden = false;
   };
 
-  startButton.addEventListener("click", () => {
+  const start = () => {
     errorLine.hidden = true;
     reachedLive = false;
     lastError = "";
     setState("connecting");
+    speaker.textContent = "Allow the microphone if your browser asks.";
     // Called from the click, so the browser can ask for the microphone.
     call = client.createWebCall({
       agent_id: agentId, // our backend picks the agent; this is ignored
+      audio: { emitRawAudioSamples: true },
       hooks: {
         onStatus: (status) => {
-          if (status === "live") reachedLive = true;
+          if (status === "live") {
+            reachedLive = true;
+            speaker.textContent = "Say hello. Alex is listening.";
+          }
           setState(status);
         },
+        onAgentStartTalking: () => {
+          speaker.textContent = "Alex is speaking…";
+        },
+        onAgentStopTalking: () => {
+          speaker.textContent = "Your turn.";
+        },
+        onAudio: showLevel,
         onError: (error) => showError(errorMessage(error)),
         onEnd: () => {
+          bars.forEach((bar) => (bar.style.height = "4px"));
           if (reachedLive) {
             setState("ended");
+            speaker.textContent = "Thanks. Alex is writing up the call.";
             note.hidden = false;
             waitForStatusChange(leadUrl, "INTAKE_CALLING", note);
             return;
           }
           // Never connected. If the call was created, tell our backend so
           // the lead does not wait for a webhook about a call nobody joined.
-          setState("Call did not start");
+          setState("failed");
+          speaker.textContent = "The call didn't connect. This page will refresh.";
           const callId = call?.callId;
           if (!callId) {
             // Not created: the backend already moved the lead back.
@@ -131,15 +173,32 @@ function setUpCallWidget(root) {
     call.ready.catch(() => {
       // onError shows the problem and onEnd handles the rest.
     });
-  });
+  };
 
-  hangupButton.addEventListener("click", () => {
-    call?.end();
+  button.addEventListener("click", () => {
+    if (button.dataset.mode === "hangup") {
+      call?.end();
+    } else {
+      start();
+    }
   });
 
   window.addEventListener("beforeunload", () => {
     call?.end();
   });
+}
+
+async function abandonCall(leadUrl, callId, reason) {
+  try {
+    await fetch(`${leadUrl}/calls/${encodeURIComponent(callId)}/abandon`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason.slice(0, 200) }),
+      credentials: "same-origin",
+    });
+  } catch {
+    // The webhook will still settle it eventually.
+  }
 }
 
 // Polls the lead until its status differs from `status`, then reloads.

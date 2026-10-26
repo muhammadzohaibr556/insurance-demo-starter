@@ -1,108 +1,227 @@
 <%- include("partials/head", { title: lead.firstName + " " + lead.lastName }) %>
+<%
+  const shown = display.statusDisplay(lead.status);
+  const info = lead.insuranceInfo;
+  const eligibility = lead.eligibilityResults[0];
+  const agentLabels = { agent1: "Agent 1 · patient intake", agent2: "Agent 2 · insurer verification", mock_insurer: "Mock insurer" };
+  const eventIcons = {
+    call_created: "ti-phone-plus",
+    call_started: "ti-phone-call",
+    call_ended: "ti-phone-off",
+    call_analyzed: "ti-file-analytics",
+    retry_scheduled: "ti-clock",
+    retries_exhausted: "ti-clock-x",
+  };
+  const benefitRows = [
+    ["planType", "Plan type", (v) => v],
+    ["inNetwork", "In network", (v) => (v ? "Yes" : "No")],
+    ["deductibleTotal", "Deductible", (v) => "$" + v.toLocaleString()],
+    ["deductibleMet", "Deductible met", (v) => "$" + v.toLocaleString()],
+    ["copay", "Copay per visit", (v) => "$" + v.toLocaleString()],
+    ["coinsurancePct", "Coinsurance", (v) => v + "%"],
+    ["priorAuthRequired", "Prior authorization", (v) => (v ? "Required" : "Not required")],
+  ];
+  const missing = eligibility ? JSON.parse(eligibility.missingFields) : [];
+%>
 
-<p><a href="/">← All leads</a></p>
+<a class="back" href="/"><i class="ti ti-arrow-left" aria-hidden="true"></i> All leads</a>
 
-<section class="card lead-header">
-  <div>
-    <h1><%= lead.firstName %> <%= lead.lastName %></h1>
-    <p class="muted"><%= lead.reasonForCare %> · <%= lead.serviceType.replace(/_/g, " ") %><% if (lead.phone) { %> · <%= lead.phone %><% } %></p>
-  </div>
-  <%- include("partials/status", { status: lead.status }) %>
-</section>
-
-<% if (needsIntakeCall && callMode === "web") { %>
-  <section class="card call-widget"
-           data-web-call
-           data-create-url="/leads/<%= lead.id %>/web-call"
-           data-lead-url="/leads/<%= lead.id %>"
-           data-agent-id="<%= agent1Id %>">
-    <h2>Agent 1: patient intake</h2>
-    <p class="muted">
-      You play the patient, <%= lead.firstName %>. Speak first ("Hello?"), agree to share insurance details, and give a seeded
-      member ID and its date of birth, e.g. <code>DHI100000001</code> (1990-04-12) for the fully covered scenario.
-    </p>
-    <div class="call-controls">
-      <button type="button" data-start>Start call</button>
-      <button type="button" data-hangup class="secondary" disabled>Hang up</button>
-      <span class="call-state" data-call-state>Ready</span>
+<section class="card">
+  <div class="lead-hero">
+    <div class="who">
+      <span class="avatar lg"><%= display.initials(lead.firstName, lead.lastName) %></span>
+      <div>
+        <h1><%= lead.firstName %> <%= lead.lastName %></h1>
+        <div class="facts">
+          <span><i class="ti ti-brain" aria-hidden="true"></i><%= lead.reasonForCare %></span>
+          <% if (lead.phone) { %><span><i class="ti ti-phone" aria-hidden="true"></i><%= lead.phone %></span><% } %>
+          <span><i class="ti ti-calendar" aria-hidden="true"></i>Added <%= display.relativeTime(lead.createdAt) %></span>
+        </div>
+      </div>
     </div>
-    <p class="error" data-call-error hidden></p>
-    <p class="muted" data-call-note hidden></p>
-  </section>
-<% } else if (needsIntakeCall && callMode === "phone") { %>
-  <section class="card">
-    <h2>Agent 1: patient intake</h2>
-    <p class="muted">Phone mode: start the call with <code>POST /leads/<%= lead.id %>/start</code>. Agent 1 will dial <%= lead.phone %>.</p>
-  </section>
-<% } else if (callInProgress) { %>
-  <section class="card" data-poll-status data-lead-url="/leads/<%= lead.id %>" data-status="<%= lead.status %>">
-    <h2>Call in progress</h2>
-    <p class="muted" data-poll-note>Waiting for the call to end and for Retell's call analysis webhook. This page refreshes when the status changes.</p>
-    <% const latestCall = lead.calls[0]; %>
-    <% if (latestCall && latestCall.callType === "web" && latestCall.status === "registered") { %>
-      <p class="muted">Retell has not reported this call as started. If nobody joined it (for example the page was closed), mark it as not joined to start again.</p>
-      <button type="button" class="secondary" data-abandon data-call-id="<%= latestCall.id %>">Mark as not joined</button>
-    <% } %>
-  </section>
-<% } %>
-
-<section class="card">
-  <h2>Insurance details (from Agent 1)</h2>
-  <% const info = lead.insuranceInfo; %>
-  <% if (!info) { %>
-    <p class="muted">Nothing collected yet.</p>
-  <% } else { %>
-    <dl class="details">
-      <dt>Insurer</dt><dd><%= info.payerName ?? "—" %></dd>
-      <dt>Member ID</dt><dd><code><%= info.memberId ?? "—" %></code></dd>
-      <dt>Group number</dt><dd><%= info.groupNumber ?? "—" %></dd>
-      <dt>Date of birth</dt><dd><%= info.dob ?? "—" %></dd>
-      <dt>Policyholder</dt><dd><%= info.subscriberName ?? "—" %><% if (info.relationshipToSubscriber) { %> (<%= info.relationshipToSubscriber %>)<% } %></dd>
-      <dt>Policyholder DOB</dt><dd><%= info.subscriberDob ?? "—" %></dd>
-      <dt>Other insurance</dt><dd><%= info.hasSecondaryInsurance === null ? "—" : info.hasSecondaryInsurance ? "Yes" : "No" %></dd>
-      <dt>Consent</dt><dd><%= info.consentGiven ? "Given" : "Not given" %></dd>
-    </dl>
-  <% } %>
-</section>
-
-<section class="card">
-  <h2>Calls</h2>
-  <% if (lead.calls.length === 0) { %>
-    <p class="muted">No calls yet.</p>
-  <% } %>
-  <% lead.calls.forEach((call) => { %>
-    <article class="call">
-      <header>
-        <strong><%= call.agent === "agent1" ? "Agent 1 (intake)" : call.agent === "agent2" ? "Agent 2 (verification)" : call.agent %></strong>
-        <span class="muted"><%= call.callType %> call · <%= call.status %><% if (call.disconnectionReason) { %> · <%= call.disconnectionReason.replace(/_/g, " ") %><% } %><% if (call.outcome) { %> · outcome: <%= call.outcome.replace(/_/g, " ") %><% } %></span>
-        <span class="muted"><%= call.createdAt.toLocaleString() %></span>
-      </header>
-      <% if (call.recordingUrl) { %><p><a href="<%= call.recordingUrl %>" target="_blank" rel="noopener">Recording</a></p><% } %>
-      <% if (call.transcript) { %>
-        <details><summary>Transcript</summary><pre class="transcript"><%= call.transcript %></pre></details>
-      <% } %>
-      <p class="muted small">Call ID <code><%= call.id %></code></p>
-    </article>
-  <% }) %>
-</section>
-
-<section class="card">
-  <h2>Timeline</h2>
-  <ol class="timeline">
-    <li><span class="muted small"><%= lead.createdAt.toLocaleTimeString() %></span> Lead created</li>
-    <% lead.events.forEach((event) => { %>
-      <li>
-        <span class="muted small"><%= event.createdAt.toLocaleTimeString() %></span>
-        <% if (event.type === "transition") { %>
-          <strong><%= event.fromStatus %> → <%= event.toStatus %></strong>
-          <span class="muted"><%= event.message %><% const d = event.data ? JSON.parse(event.data) : {}; if (d.reason) { %>: <%= d.reason %><% } %></span>
-        <% } else { %>
-          <span><%= event.message ?? event.type %></span>
-        <% } %>
+    <%- include("partials/status", { status: lead.status }) %>
+  </div>
+  <ol class="stepper" aria-label="Progress">
+    <% display.journeySteps(lead.status).forEach((step, index) => { %>
+      <li class="step <%= step.state %>"<%- step.state === "current" ? ' aria-current="step"' : "" %>>
+        <span class="dot"><% if (step.state === "done") { %><i class="ti ti-check" aria-hidden="true"></i><% } else { %><%= index + 1 %><% } %></span>
+        <span class="step-name"><%= step.label %></span>
       </li>
     <% }) %>
   </ol>
 </section>
+
+<div class="layout">
+  <div class="stack">
+    <% if (needsIntakeCall && callMode === "web") { %>
+      <section class="card call-panel"
+               data-web-call
+               data-create-url="/leads/<%= lead.id %>/web-call"
+               data-lead-url="/leads/<%= lead.id %>"
+               data-agent-id="<%= agent1Id %>">
+        <div class="card-head">
+          <div class="agent">
+            <span class="avatar">A</span>
+            <div><strong>Alex</strong><span>Agent 1 · patient intake</span></div>
+          </div>
+          <% if (lead.status === "INTAKE_FAILED") { %><span class="pill tone-attention">Try again</span><% } %>
+        </div>
+        <div class="call-stage">
+          <button type="button" class="call-button" data-call-button data-mode="start" aria-label="Start call">
+            <i class="ti ti-phone" aria-hidden="true"></i>
+          </button>
+          <div>
+            <div class="call-status">
+              <span class="call-state" data-call-state>Start call</span>
+              <span class="call-timer" data-call-timer hidden>0:00</span>
+            </div>
+            <div class="meter" data-meter aria-hidden="true">
+              <% for (let i = 0; i < 18; i++) { %><span></span><% } %>
+            </div>
+            <div class="speaker" data-speaker>You play <%= lead.firstName %>. Allow the microphone when asked.</div>
+          </div>
+        </div>
+        <ul class="script">
+          <li><i class="ti ti-message-circle" aria-hidden="true"></i><span>Speak first (“Hello?”), then agree to share your insurance details.</span></li>
+          <li><i class="ti ti-id" aria-hidden="true"></i><span>Give a seeded member ID and its date of birth, for example <code>DHI100000001</code>, April 12, 1990.</span></li>
+          <li><i class="ti ti-phone-off" aria-hidden="true"></i><span>Hang up when Alex wraps up. The results appear here a few seconds later.</span></li>
+        </ul>
+        <p class="notice error" data-call-error hidden></p>
+        <p class="notice info" data-call-note hidden></p>
+      </section>
+    <% } else if (needsIntakeCall && callMode === "phone") { %>
+      <section class="card call-panel">
+        <div class="agent"><span class="avatar">A</span><div><strong>Alex</strong><span>Agent 1 · patient intake</span></div></div>
+        <p class="muted section-gap">Phone mode: start the call with <code>POST /leads/<%= lead.id %>/start</code>. Alex will dial <%= lead.phone %>.</p>
+      </section>
+    <% } else if (callInProgress) { %>
+      <section class="card" data-poll-status data-lead-url="/leads/<%= lead.id %>" data-status="<%= lead.status %>">
+        <div class="waiting">
+          <span class="spinner" aria-hidden="true"></span>
+          <div>
+            <h2>Call in progress</h2>
+            <p class="muted" data-poll-note>Waiting for the call to end and for Retell's analysis. This page refreshes on its own.</p>
+          </div>
+        </div>
+        <% const latestCall = lead.calls[0]; %>
+        <% if (latestCall && latestCall.callType === "web" && latestCall.status === "registered") { %>
+          <p class="notice info">Retell hasn't reported this call as started. If nobody joined it (for example the page was closed), mark it as not joined to start again.</p>
+          <button type="button" class="secondary section-gap" data-abandon data-call-id="<%= latestCall.id %>"><i class="ti ti-phone-x" aria-hidden="true"></i> Mark as not joined</button>
+        <% } %>
+      </section>
+    <% } %>
+
+    <section class="card">
+      <div class="card-head"><h2><i class="ti ti-id-badge-2" aria-hidden="true"></i> Insurance</h2>
+        <% if (info) { %><span class="pill <%= info.consentGiven ? "tone-success" : "tone-attention" %>"><%= info.consentGiven ? "Consent given" : "No consent" %></span><% } %>
+      </div>
+      <% if (!info) { %>
+        <div class="empty" style="padding: 1.25rem 0.5rem">
+          <i class="ti ti-id" aria-hidden="true"></i>
+          <p>Alex collects the insurer, member ID and date of birth on the intake call.</p>
+        </div>
+      <% } else { %>
+        <div class="ins-card">
+          <div class="payer"><%= info.payerName ?? "Unknown insurer" %></div>
+          <div class="plan"><%= eligibility?.planType ? eligibility.planType + " plan" : "Plan not checked yet" %></div>
+          <div class="member-label">Member ID</div>
+          <div class="member-id"><%= info.memberId ? display.groupMemberId(info.memberId) : "—" %></div>
+          <div class="row">
+            <div><span>Group</span><%= info.groupNumber ?? "—" %></div>
+            <div><span>DOB</span><%= info.dob ?? "—" %></div>
+          </div>
+        </div>
+        <dl class="details">
+          <dt>Policyholder</dt><dd><%= info.subscriberName ?? "—" %><% if (info.relationshipToSubscriber) { %> <span class="muted">(<%= info.relationshipToSubscriber %>)</span><% } %></dd>
+          <dt>Policyholder DOB</dt><dd><%= info.subscriberDob ?? "—" %></dd>
+          <dt>Other insurance</dt><dd><%= info.hasSecondaryInsurance === null ? "—" : info.hasSecondaryInsurance ? "Yes" : "No" %></dd>
+        </dl>
+      <% } %>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2><i class="ti ti-shield-check" aria-hidden="true"></i> Coverage</h2>
+        <% if (eligibility) { %><span class="muted small">via <%= eligibility.adapter %> 271</span><% } %>
+      </div>
+      <% if (!eligibility) { %>
+        <p class="muted">The eligibility check runs automatically once intake is complete. Benefits the insurer only gives by phone are marked “Ask by phone”.</p>
+      <% } else { %>
+        <ul class="checklist">
+          <% benefitRows.forEach(([field, label, format]) => { const value = eligibility[field]; %>
+            <li>
+              <span><%= label %></span>
+              <% if (value === null || value === undefined) { %>
+                <span class="val <%= missing.includes(field) ? "ask" : "muted" %>"><i class="ti <%= missing.includes(field) ? "ti-phone" : "ti-minus" %>" aria-hidden="true"></i><%= missing.includes(field) ? "Ask by phone" : "Not given" %></span>
+              <% } else { %>
+                <span class="val ok"><i class="ti ti-check" aria-hidden="true"></i><%= format(value) %></span>
+              <% } %>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2><i class="ti ti-headset" aria-hidden="true"></i> Calls</h2><span class="muted small"><%= lead.calls.length %> total</span></div>
+      <% if (lead.calls.length === 0) { %>
+        <p class="muted">No calls yet.</p>
+      <% } %>
+      <% lead.calls.forEach((call) => { const duration = display.formatDuration(call.startedAt, call.endedAt); %>
+        <article class="call-item">
+          <div class="call-item-head">
+            <span class="call-item-title"><i class="ti <%= call.callType === "web" ? "ti-world" : "ti-phone" %>" aria-hidden="true"></i><%= agentLabels[call.agent] ?? call.agent %></span>
+            <% if (call.outcome) { %>
+              <span class="pill <%= call.outcome === "intake_done" ? "tone-success" : "tone-attention" %>"><%= call.outcome.replace(/_/g, " ") %></span>
+            <% } else { %>
+              <span class="pill tone-neutral"><%= call.status %></span>
+            <% } %>
+          </div>
+          <div class="call-meta">
+            <span><i class="ti ti-clock" aria-hidden="true"></i><%= call.createdAt.toLocaleString() %></span>
+            <% if (duration) { %><span><i class="ti ti-hourglass" aria-hidden="true"></i><%= duration %></span><% } %>
+            <% if (call.disconnectionReason) { %><span><i class="ti ti-plug-connected-x" aria-hidden="true"></i><%= call.disconnectionReason.replace(/_/g, " ") %></span><% } %>
+            <% if (call.recordingUrl) { %><span><i class="ti ti-player-play" aria-hidden="true"></i><a href="<%= call.recordingUrl %>" target="_blank" rel="noopener">Recording</a></span><% } %>
+          </div>
+          <% if (call.transcript) { const turns = display.transcriptTurns(call.transcript); %>
+            <details class="transcript">
+              <summary>Transcript</summary>
+              <div class="bubbles">
+                <% if (turns.length === 0) { %><pre class="small"><%= call.transcript %></pre><% } %>
+                <% turns.forEach((turn) => { %>
+                  <div class="bubble from-<%= turn.speaker %>"><b><%= turn.speaker === "agent" ? "Alex" : lead.firstName %></b><%= turn.text %></div>
+                <% }) %>
+              </div>
+            </details>
+          <% } %>
+          <p class="muted small" style="margin-top: 0.4rem">Call ID <code><%= call.id %></code></p>
+        </article>
+      <% }) %>
+    </section>
+  </div>
+
+  <aside class="card">
+    <div class="card-head"><h2><i class="ti ti-timeline-event" aria-hidden="true"></i> Timeline</h2></div>
+    <ol class="timeline">
+      <li class="tl-item transition">
+        <span class="tl-icon"><i class="ti ti-user-plus" aria-hidden="true"></i></span>
+        <div><div class="tl-title">Lead created</div><div class="tl-sub"><%= lead.createdAt.toLocaleString() %></div></div>
+      </li>
+      <% lead.events.filter((event) => event.type !== "ignored").forEach((event) => {
+           const data = event.data ? JSON.parse(event.data) : {};
+           const isTransition = event.type === "transition";
+           const tone = isTransition ? display.statusDisplay(event.toStatus).tone : "neutral";
+      %>
+        <li class="tl-item <%= isTransition ? "transition" : "" %> <%= tone === "attention" || tone === "blocked" ? "warn" : "" %>">
+          <span class="tl-icon"><i class="ti <%= isTransition ? (tone === "attention" || tone === "blocked" ? "ti-alert-triangle" : "ti-arrow-right") : (eventIcons[event.type] ?? "ti-point") %>" aria-hidden="true"></i></span>
+          <div>
+            <div class="tl-title"><%= isTransition ? display.transitionTitle(event.toStatus) : (event.message ?? event.type) %></div>
+            <div class="tl-sub"><%= event.createdAt.toLocaleTimeString() %><% if (data.reason) { %> · <%= data.reason %><% } %></div>
+          </div>
+        </li>
+      <% }) %>
+    </ol>
+  </aside>
+</div>
 
 <script type="module" src="/public/webCall.js"></script>
 <%- include("partials/foot") %>

@@ -1,1 +1,1 @@
-<span class="status status-<%= status.toLowerCase().replace(/_/g, '-') %>"><%= status.replace(/_/g, ' ') %></span>
+<% const shown = display.statusDisplay(status); %><span class="pill tone-<%= shown.tone %><%= status.endsWith("_CALLING") ? " live" : "" %>" title="<%= status %>"><%= shown.label %></span>

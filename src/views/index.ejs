@@ -1,43 +1,79 @@
 <%- include("partials/head", { title: "Leads" }) %>
 
-<section class="card">
-  <h1>Leads</h1>
-  <% if (leads.length === 0) { %>
-    <p class="muted">No leads yet. Create one below.</p>
-  <% } else { %>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Patient</th><th>Reason for care</th><th>Status</th><th>Last outcome</th><th>Updated</th></tr>
-        </thead>
-        <tbody>
-          <% leads.forEach((lead) => { %>
-            <tr>
-              <td><a href="/dashboard/leads/<%= lead.id %>"><%= lead.firstName %> <%= lead.lastName %></a></td>
-              <td><%= lead.reasonForCare %></td>
-              <td><%- include("partials/status", { status: lead.status }) %></td>
-              <td><%= lead.calls[0]?.outcome?.replace(/_/g, " ") ?? "—" %></td>
-              <td class="muted"><%= lead.updatedAt.toLocaleString() %></td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
-    </div>
-  <% } %>
+<div class="page-head">
+  <div>
+    <h1>Leads</h1>
+    <p>Test patients moving through intake, eligibility and insurer verification.</p>
+  </div>
+  <a class="button" href="#new-lead"><i class="ti ti-user-plus" aria-hidden="true"></i> New lead</a>
+</div>
+
+<section class="kpis" aria-label="Summary">
+  <div class="kpi"><div class="kpi-label"><i class="ti ti-users" aria-hidden="true"></i> Total leads</div><div class="kpi-value"><%= counts.all %></div></div>
+  <div class="kpi progress"><div class="kpi-label"><i class="ti ti-progress" aria-hidden="true"></i> In progress</div><div class="kpi-value"><%= counts.active %></div></div>
+  <div class="kpi success"><div class="kpi-label"><i class="ti ti-circle-check" aria-hidden="true"></i> Verified</div><div class="kpi-value"><%= counts.verified %></div></div>
+  <div class="kpi attention"><div class="kpi-label"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Needs attention</div><div class="kpi-value"><%= counts.attention %></div></div>
 </section>
 
 <section class="card">
-  <h2>New lead</h2>
-  <p class="muted">Fake patients only.<% if (callMode === "web") { %> The phone number is optional in web mode.<% } %></p>
-  <form method="post" action="/leads" class="form-grid">
-    <label>First name <input name="firstName" required autocomplete="off"></label>
-    <label>Last name <input name="lastName" required autocomplete="off"></label>
+  <div class="card-head">
+    <nav class="filters" aria-label="Filter leads">
+      <% Object.entries(views).forEach(([key, option]) => { %>
+        <a class="chip<%= key === view ? " active" : "" %>" href="<%= key === "all" ? "/" : "/?view=" + key %>"<%- key === view ? ' aria-current="page"' : "" %>>
+          <%= option.label %> <span class="count"><%= counts[key] %></span>
+        </a>
+      <% }) %>
+    </nav>
+  </div>
+
+  <% if (leads.length === 0 && view === "all") { %>
+    <div class="empty">
+      <i class="ti ti-stethoscope" aria-hidden="true"></i>
+      <h2>Create your first test patient</h2>
+      <p>Add a fake patient below, open their page and start the intake call. You'll play the patient through your browser microphone.</p>
+    </div>
+  <% } else if (leads.length === 0) { %>
+    <div class="empty">
+      <i class="ti ti-filter-off" aria-hidden="true"></i>
+      <h2>No leads here</h2>
+      <p>No lead is in “<%= views[view].label %>” right now. <a href="/">Show all leads</a>.</p>
+    </div>
+  <% } else { %>
+    <ul class="lead-list">
+      <% leads.forEach((lead) => { const shown = display.statusDisplay(lead.status); %>
+        <li>
+          <a class="lead-row" href="/dashboard/leads/<%= lead.id %>">
+            <span class="lead-who">
+              <span class="avatar"><%= display.initials(lead.firstName, lead.lastName) %></span>
+              <span><strong><%= lead.firstName %> <%= lead.lastName %></strong><span><%= lead.reasonForCare %></span></span>
+            </span>
+            <span><%- include("partials/status", { status: lead.status }) %></span>
+            <span class="lead-progress">
+              <span class="mini-steps tone-<%= shown.tone %>" aria-hidden="true">
+                <% display.journeySteps(lead.status).forEach((step) => { %><span class="<%= step.state %>"></span><% }) %>
+              </span>
+              <span class="mini-label"><%= display.JOURNEY_STEPS[shown.step] %><%= lead.calls[0]?.outcome ? " · " + lead.calls[0].outcome.replace(/_/g, " ") : "" %></span>
+            </span>
+            <span class="lead-when" title="<%= lead.updatedAt.toLocaleString() %>"><%= display.relativeTime(lead.updatedAt) %></span>
+          </a>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</section>
+
+<section class="card section-gap" id="new-lead">
+  <div class="card-head"><h2><i class="ti ti-user-plus" aria-hidden="true"></i> New lead</h2></div>
+  <p class="muted small">Fake patients only.<% if (callMode === "web") { %> The phone number is optional for web calls.<% } %></p>
+  <form method="post" action="/leads" class="form-grid section-gap">
+    <label>First name <input name="firstName" required autocomplete="off" placeholder="Jordan"></label>
+    <label>Last name <input name="lastName" required autocomplete="off" placeholder="Rivera"></label>
     <label>Phone (E.164)
       <input name="phone" placeholder="+15555550100" pattern="\+[1-9][0-9]{6,14}" <%= callMode === "phone" ? "required" : "" %> autocomplete="off">
     </label>
     <label>Reason for care <input name="reasonForCare" required placeholder="Anxiety, outpatient therapy" autocomplete="off"></label>
     <input type="hidden" name="serviceType" value="mental_health_outpatient">
-    <div class="form-actions"><button type="submit">Create lead</button></div>
+    <div class="form-actions"><button type="submit"><i class="ti ti-plus" aria-hidden="true"></i> Create lead</button></div>
   </form>
 </section>
 
